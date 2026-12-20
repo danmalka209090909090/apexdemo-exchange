@@ -1,0 +1,14 @@
+{
+  "broker": "mock",
+  "environment": "sandbox",
+  "symbols": ["NVDA", "AAPL", "TSLA", "MSFT", "SPY", "QQQ"],
+  "riskLimits": {
+    "maxOrderUsd": 2500,
+    "requireConfirmationInLive": true,
+    "simulateFeesAndSlippage": true
+  },
+  "models": {
+    "emaCross": { "enabled": true, "fast": 9, "slow": 21 },
+    "meanReversion": { "enabled": true, "rsiPeriod": 14, "buyBelow": 32, "sellAbove": 68 }
+  }
+}

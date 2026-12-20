@@ -1,0 +1,3273 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApexDemo · בורסה דמו (מניות, גרפים ואופציות)</title>
+  <meta name="description" content="סימולטור מסחר דמו אינטראקטיבי עם גרפי נרות בזמן אמת, שרשרת אופציות Black-Scholes, ספר פקודות, ניהול תיק ו-API מוכן לבוטים." />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script>
+    (function ensureStandaloneTokens() {
+      const cs = getComputedStyle(document.documentElement);
+      if (cs.getPropertyValue('--background').trim()) return;
+      const tokens = {
+        '--background': '#0d1117',
+        '--content': '#11161f',
+        '--card': '#151b26',
+        '--sidebar': '#11161f',
+        '--border': 'rgba(148,163,184,0.20)',
+        '--card-border': 'rgba(148,163,184,0.18)',
+        '--foreground': '#e6edf3',
+        '--muted-foreground': '#94a3b8',
+        '--code-foreground': '#c9d1d9',
+        '--primary': '#2f81f7',
+        '--primary-foreground': '#ffffff',
+        '--link': '#58a6ff',
+        '--success': '#16c784',
+        '--warning': '#f59e0b',
+        '--error': '#ea3943',
+        '--chart-1': '#3b82f6',
+        '--chart-2': '#f59e0b',
+        '--chart-3': '#06b6d4',
+        '--chart-4': '#16c784'
+      };
+      for (const [k, v] of Object.entries(tokens)) {
+        document.documentElement.style.setProperty(k, v);
+      }
+      document.documentElement.style.fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+    })();
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--foreground);
+      overflow-x: hidden;
+    }
+    .ltr { direction: ltr; unicode-bidi: isolate; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .surf-card {
+      background-color: var(--card);
+      border: 1px solid var(--card-border);
+    }
+    .surf-content {
+      background-color: var(--content);
+      border: 1px solid var(--border);
+    }
+    .surf-sidebar {
+      background-color: var(--sidebar);
+      border: 1px solid var(--border);
+    }
+    .pill-up {
+      color: var(--success);
+      background-color: color-mix(in srgb, var(--success) 14%, transparent);
+    }
+    .pill-down {
+      color: var(--error);
+      background-color: color-mix(in srgb, var(--error) 14%, transparent);
+    }
+    .pill-warn {
+      color: var(--warning);
+      background-color: color-mix(in srgb, var(--warning) 14%, transparent);
+    }
+    .pill-primary {
+      color: var(--primary);
+      background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+    .btn-primary {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-buy {
+      background-color: var(--success);
+      color: #ffffff;
+    }
+    .btn-buy:hover { filter: brightness(1.08); }
+    .btn-sell {
+      background-color: var(--error);
+      color: #ffffff;
+    }
+    .btn-sell:hover { filter: brightness(1.08); }
+    .tab-active {
+      background-color: var(--card);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .tab-idle {
+      color: var(--muted-foreground);
+      border: 1px solid transparent;
+    }
+    .tab-idle:hover {
+      color: var(--foreground);
+      background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+    }
+    .row-hover:hover {
+      background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
+    }
+    .row-selected {
+      background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+    }
+    .itm-tint {
+      background-color: color-mix(in srgb, var(--primary) 6%, transparent);
+    }
+    .atm-row {
+      background-color: color-mix(in srgb, var(--warning) 10%, transparent);
+    }
+    @keyframes flashUp {
+      0% { background-color: color-mix(in srgb, var(--success) 26%, transparent); }
+      100% { background-color: transparent; }
+    }
+    @keyframes flashDown {
+      0% { background-color: color-mix(in srgb, var(--error) 26%, transparent); }
+      100% { background-color: transparent; }
+    }
+    .flash-up { animation: flashUp 0.6s ease-out; }
+    .flash-down { animation: flashDown 0.6s ease-out; }
+    /* Thin subtle scrollbars */
+    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background-color: color-mix(in srgb, var(--muted-foreground) 32%, transparent);
+      border-radius: 999px;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 0.7;
+    }
+    .glass-bar {
+      background-color: color-mix(in srgb, var(--card) 94%, transparent);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .depth-bid-bar {
+      background-color: color-mix(in srgb, var(--success) 16%, transparent);
+    }
+    .depth-ask-bar {
+      background-color: color-mix(in srgb, var(--error) 16%, transparent);
+    }
+    .input-box {
+      background-color: var(--background);
+      border: 1px solid var(--border);
+      color: var(--foreground);
+    }
+    .input-box:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 22%, transparent);
+    }
+    .chip-on {
+      background-color: color-mix(in srgb, var(--primary) 16%, transparent);
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+    }
+    .chip-off {
+      background-color: transparent;
+      color: var(--muted-foreground);
+      border: 1px solid var(--border);
+    }
+    .chip-off:hover { color: var(--foreground); }
+    .toast-in {
+      animation: toastSlide 0.22s ease-out;
+    }
+    @keyframes toastSlide {
+      from { transform: translateY(10px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div id="app" class="flex flex-col min-h-screen w-full">
+
+    <!-- Top Navigation & Market Controls -->
+    <header class="glass-bar sticky top-0 z-30 px-3 sm:px-4 py-2">
+      <div class="max-w-[1680px] mx-auto flex flex-col gap-2">
+        <!-- Row 1: Brand + Views + Sim Controls -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <!-- Brand -->
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="w-8 h-8 rounded-lg flex items-center justify-center btn-primary font-bold text-sm">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                  <polyline points="16 7 22 7 22 13"></polyline>
+                </svg>
+              </div>
+              <div class="leading-tight">
+                <h1 class="text-sm font-bold tracking-tight">ApexDemo</h1>
+                <div class="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5">
+                  <span id="statusDot" class="inline-block w-2 h-2 rounded-full" style="background-color: var(--success);"></span>
+                  <span id="statusText">סימולציה פעילה</span>
+                  <span class="ltr font-mono tabular" id="simClock">--:--:--</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Environment Switcher: Original (Live) vs Sandbox -->
+            <div class="flex items-center gap-1 p-1 rounded-lg bg-[var(--background)] border border-[var(--border)] shrink-0" role="group" aria-label="בחירת סביבה">
+              <button data-env="live" id="btnEnvLive" class="env-btn px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors cursor-pointer pill-primary" title="סביבה מקורית ראשית (מוגנת)">🏛 מקורי</button>
+              <button data-env="sandbox" id="btnEnvSandbox" class="env-btn px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors cursor-pointer tab-idle" title="סביבת נסיונות מבודדת - לא נוגע במקורי">🧪 נסיונות</button>
+            </div>
+
+            <!-- View Tabs -->
+            <nav id="mainNav" class="flex items-center gap-1 p-1 rounded-lg bg-[var(--background)] border border-[var(--border)] overflow-x-auto max-w-full" aria-label="תצוגות ראשיות">
+              <button data-view="terminal" class="view-tab px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors tab-active">מסחר וגרפים</button>
+              <button data-view="options" class="view-tab px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors tab-idle">שרשרת אופציות</button>
+              <button data-view="portfolio" class="view-tab px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors tab-idle">תיק וביצועים</button>
+              <button data-view="api" class="view-tab px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors tab-idle">API לבוט</button>
+            </nav>
+          </div>
+
+          <!-- Account KPIs + Simulation Controls -->
+          <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div class="hidden xl:flex items-center gap-4 px-3 py-1 rounded-lg surf-content text-xs">
+              <div>
+                <div class="text-[var(--muted-foreground)] flex items-center gap-1">
+                  <span>שווי תיק</span>
+                  <span id="hdrEnvTag" class="px-1 rounded text-xs font-mono pill-primary">LIVE</span>
+                </div>
+                <div id="hdrEquity" class="font-mono font-bold tabular ltr">$100,000.00</div>
+              </div>
+              <div class="w-px h-6 bg-[var(--border)]"></div>
+              <div>
+                <div class="text-[var(--muted-foreground)]">כוח קנייה</div>
+                <div id="hdrCash" class="font-mono font-semibold tabular ltr">$100,000.00</div>
+              </div>
+              <div class="w-px h-6 bg-[var(--border)]"></div>
+              <div>
+                <div class="text-[var(--muted-foreground)]">רווח/הפסד</div>
+                <div id="hdrPnl" class="font-mono font-bold tabular ltr" style="color: var(--success);">+$0.00 (0.00%)</div>
+              </div>
+            </div>
+
+            <!-- Sim Control Bar -->
+            <div class="flex items-center gap-1 p-1 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs">
+              <button id="btnPlayPause" class="px-2 py-1 rounded-md font-medium flex items-center gap-1 row-hover" title="הפעל / השהה סימולציה">
+                <span id="playIcon">⏸</span>
+                <span id="playLabel" class="hidden sm:inline">השהה</span>
+              </button>
+              <button data-speed="1" class="speed-btn px-2 py-1 rounded-md font-mono tabular chip-on">1×</button>
+              <button data-speed="3" class="speed-btn px-2 py-1 rounded-md font-mono tabular chip-off">3×</button>
+              <button data-speed="10" class="speed-btn px-2 py-1 rounded-md font-mono tabular chip-off">10×</button>
+              <button id="btnStep" class="px-2 py-1 rounded-md font-medium row-hover" title="קדם נר אחד">+נר</button>
+              <select id="regimeSelect" class="input-box rounded-md px-1.5 py-1 text-xs cursor-pointer" title="מצב שוק סימולטיבי">
+                <option value="normal">שוק רגיל</option>
+                <option value="volatile">תנודתי</option>
+                <option value="bull">ראלי</option>
+                <option value="bear">ירידות</option>
+              </select>
+              <button id="btnReset" class="px-2 py-1 rounded-md font-medium row-hover text-[var(--muted-foreground)]" title="אפס את הסביבה הנוכחית בלבד">איפוס</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mobile/Compact Account Strip -->
+        <div class="flex xl:hidden items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg surf-content text-xs overflow-x-auto">
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="hdrEnvTagMob" class="px-1 rounded text-xs font-mono pill-primary">LIVE</span>
+            <span class="text-[var(--muted-foreground)]">תיק:</span>
+            <span id="hdrEquityMob" class="font-mono font-bold tabular ltr">$100,000.00</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-[var(--muted-foreground)]">מזומן:</span>
+            <span id="hdrCashMob" class="font-mono font-semibold tabular ltr">$100,000.00</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-[var(--muted-foreground)]">P&amp;L:</span>
+            <span id="hdrPnlMob" class="font-mono font-bold tabular ltr" style="color: var(--success);">+$0.00</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Unmistakable Sandbox Banner (shown ONLY in sandbox mode) -->
+    <div id="sandboxBanner" class="hidden w-full px-3 sm:px-4 py-2 border-b border-[var(--border)] pill-warn text-xs">
+      <div class="max-w-[1680px] mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 font-semibold">
+          <span>🧪 סביבת נסיונות פעילה (Sandbox)</span>
+          <span class="font-normal opacity-90">— כל פעולה, עסקה או טעות כאן מבודדת לגמרי ולא משפיעה על האתר המקורי.</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btnSandboxTopUp" class="px-2.5 py-1 rounded-md font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-85 cursor-pointer">+$50K לניסוי</button>
+          <button id="btnCloneLiveToSandbox" class="px-2.5 py-1 rounded-md font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-85 cursor-pointer">שכפל מהאתר המקורי</button>
+          <button id="btnBackToLive" class="px-2.5 py-1 rounded-md font-semibold btn-primary cursor-pointer">חזור למקורי ←</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 w-full max-w-[1680px] mx-auto p-3 sm:p-4 flex flex-col gap-3 min-w-0">
+
+      <!-- ==================== VIEW 1: TERMINAL ==================== -->
+      <section id="view-terminal" class="flex flex-col gap-3 min-w-0">
+        <!-- Top 3-Column Trading Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 min-w-0">
+
+          <!-- Watchlist (Right in RTL) -->
+          <aside class="lg:col-span-3 xl:col-span-2 surf-card rounded-xl flex flex-col min-w-0 overflow-hidden order-2 lg:order-1">
+            <div class="p-2.5 border-b border-[var(--border)] flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold text-[var(--muted-foreground)]">רשימת מעקב</h2>
+                <span id="watchCount" class="text-xs font-mono tabular text-[var(--muted-foreground)]">8</span>
+              </div>
+              <input id="watchSearch" type="text" placeholder="חפש סימול (NVDA...)" class="input-box w-full rounded-lg px-2.5 py-1.5 text-xs" />
+              <div class="flex items-center gap-1 text-xs">
+                <button data-filter="all" class="watch-filter px-2 py-0.5 rounded-md chip-on">הכול</button>
+                <button data-filter="stock" class="watch-filter px-2 py-0.5 rounded-md chip-off">מניות</button>
+                <button data-filter="etf" class="watch-filter px-2 py-0.5 rounded-md chip-off">ETF</button>
+              </div>
+            </div>
+            <div id="watchlistBody" class="divide-y divide-[var(--border)] max-h-[340px] lg:max-h-[540px] overflow-y-auto scroll-thin"></div>
+          </aside>
+
+          <!-- Center Chart & Depth Column -->
+          <div class="lg:col-span-6 xl:col-span-7 flex flex-col gap-3 min-w-0 order-1 lg:order-2">
+            <!-- Symbol Hero Header + Chart Card -->
+            <div class="surf-card rounded-xl flex flex-col min-w-0 overflow-hidden">
+              <!-- Symbol Bar -->
+              <div class="px-3 py-2.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <span id="chartSymbol" class="text-base font-bold font-mono ltr">NVDA</span>
+                      <span id="chartTypeBadge" class="text-xs px-1.5 py-0.5 rounded pill-primary font-medium">מניה</span>
+                      <span id="chartSector" class="text-xs text-[var(--muted-foreground)] hidden sm:inline">שבבים ו-AI</span>
+                    </div>
+                    <div id="chartName" class="text-xs text-[var(--muted-foreground)]">NVIDIA Corporation</div>
+                  </div>
+                  <div class="h-8 w-px bg-[var(--border)] hidden sm:block"></div>
+                  <div>
+                    <div id="chartPrice" class="text-lg font-bold font-mono tabular ltr">$138.40</div>
+                    <div id="chartChange" class="text-xs font-semibold font-mono tabular ltr" style="color: var(--success);">+2.14 (+1.57%)</div>
+                  </div>
+                </div>
+
+                <!-- Mini OHLC Stats -->
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                  <div><span class="text-[var(--muted-foreground)]">פתיחה </span><span id="statOpen" class="font-mono tabular ltr">-</span></div>
+                  <div><span class="text-[var(--muted-foreground)]">גבוה </span><span id="statHigh" class="font-mono tabular ltr">-</span></div>
+                  <div><span class="text-[var(--muted-foreground)]">נמוך </span><span id="statLow" class="font-mono tabular ltr">-</span></div>
+                  <div><span class="text-[var(--muted-foreground)]">נפח </span><span id="statVol" class="font-mono tabular ltr">-</span></div>
+                  <div><span class="text-[var(--muted-foreground)]">IV </span><span id="statIV" class="font-mono tabular ltr">-</span></div>
+                </div>
+              </div>
+
+              <!-- Chart Toolbar -->
+              <div class="px-3 py-1.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 bg-[var(--content)] text-xs">
+                <!-- Timeframes + Chart Mode -->
+                <div class="flex flex-wrap items-center gap-1">
+                  <div class="flex items-center gap-0.5 p-0.5 rounded-md bg-[var(--background)] border border-[var(--border)]">
+                    <button data-tf="1m" class="tf-btn px-2 py-0.5 rounded font-mono chip-off">1m</button>
+                    <button data-tf="5m" class="tf-btn px-2 py-0.5 rounded font-mono chip-on">5m</button>
+                    <button data-tf="15m" class="tf-btn px-2 py-0.5 rounded font-mono chip-off">15m</button>
+                    <button data-tf="1H" class="tf-btn px-2 py-0.5 rounded font-mono chip-off">1H</button>
+                    <button data-tf="1D" class="tf-btn px-2 py-0.5 rounded font-mono chip-off">1D</button>
+                  </div>
+                  <div class="flex items-center gap-0.5 p-0.5 rounded-md bg-[var(--background)] border border-[var(--border)]">
+                    <button data-ctype="candles" class="ctype-btn px-2 py-0.5 rounded chip-on">נרות</button>
+                    <button data-ctype="line" class="ctype-btn px-2 py-0.5 rounded chip-off">קו</button>
+                    <button data-ctype="area" class="ctype-btn px-2 py-0.5 rounded chip-off">שטח</button>
+                  </div>
+                </div>
+
+                <!-- Indicator Toggles -->
+                <div class="flex flex-wrap items-center gap-1">
+                  <button data-ind="ema9" class="ind-btn px-2 py-0.5 rounded-md font-mono chip-on">EMA 9</button>
+                  <button data-ind="ema21" class="ind-btn px-2 py-0.5 rounded-md font-mono chip-on">EMA 21</button>
+                  <button data-ind="bb" class="ind-btn px-2 py-0.5 rounded-md font-mono chip-off">BB</button>
+                  <button data-ind="vol" class="ind-btn px-2 py-0.5 rounded-md chip-on">נפח</button>
+                  <button data-ind="rsi" class="ind-btn px-2 py-0.5 rounded-md font-mono chip-off">RSI</button>
+                  <button id="btnResetZoom" class="px-2 py-0.5 rounded-md chip-off" title="איפוס זום">↺ זום</button>
+                </div>
+              </div>
+
+              <!-- Crosshair Readout Bar -->
+              <div id="crosshairReadout" class="px-3 py-1 border-b border-[var(--border)] text-xs font-mono ltr tabular flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[var(--muted-foreground)] min-h-[26px]">
+                <span>העבר סמן על הגרף • גלגל לזום • גרור להזזה</span>
+              </div>
+
+              <!-- Canvas Wrapper -->
+              <div id="chartContainer" class="relative w-full h-[360px] sm:h-[420px] select-none cursor-crosshair bg-[var(--card)]">
+                <canvas id="mainChartCanvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+
+            <!-- Order Book (DOM) + Time & Sales Tape -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+              <!-- Order Book -->
+              <div class="surf-card rounded-xl p-3 flex flex-col gap-2 min-w-0">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-bold">ספר פקודות (Order Book)</h3>
+                  <span id="bookSpread" class="text-xs font-mono tabular ltr text-[var(--muted-foreground)]">Spread: $0.02</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                  <!-- Bids -->
+                  <div class="min-w-0">
+                    <div class="flex justify-between text-[var(--muted-foreground)] pb-1 border-b border-[var(--border)]">
+                      <span>כמות</span><span>Bid</span>
+                    </div>
+                    <div id="bidsList" class="flex flex-col gap-0.5 pt-1 font-mono tabular ltr"></div>
+                  </div>
+                  <!-- Asks -->
+                  <div class="min-w-0">
+                    <div class="flex justify-between text-[var(--muted-foreground)] pb-1 border-b border-[var(--border)]">
+                      <span>Ask</span><span>כמות</span>
+                    </div>
+                    <div id="asksList" class="flex flex-col gap-0.5 pt-1 font-mono tabular ltr"></div>
+                  </div>
+                </div>
+                <div class="text-xs text-[var(--muted-foreground)]">לחיצה על מחיר ממלאת אוטומטית פקודת Limit בכרטיס המסחר.</div>
+              </div>
+
+              <!-- Time & Sales Tape -->
+              <div class="surf-card rounded-xl p-3 flex flex-col gap-2 min-w-0">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-bold">זרם עסקאות אחרונות (Tape)</h3>
+                  <span id="tapeSymbol" class="text-xs font-mono ltr text-[var(--muted-foreground)]">NVDA</span>
+                </div>
+                <div class="grid grid-cols-3 text-xs text-[var(--muted-foreground)] pb-1 border-b border-[var(--border)]">
+                  <span>מחיר</span>
+                  <span class="text-center">כמות</span>
+                  <span class="text-left">שעה</span>
+                </div>
+                <div id="tapeList" class="flex flex-col gap-0.5 text-xs font-mono tabular ltr max-h-[168px] overflow-hidden"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Order Ticket (Left in RTL) -->
+          <aside class="lg:col-span-3 surf-card rounded-xl p-3 flex flex-col gap-3 min-w-0 order-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold">כרטיס פקודה</h2>
+              <span id="ticketSymBadge" class="text-xs font-mono font-bold px-2 py-0.5 rounded pill-primary ltr">NVDA</span>
+            </div>
+
+            <!-- Instrument Mode: Stock vs Option -->
+            <div class="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs">
+              <button data-inst="stock" class="inst-btn py-1.5 rounded-md font-semibold tab-active">מניה</button>
+              <button data-inst="option" class="inst-btn py-1.5 rounded-md font-semibold tab-idle">אופציה</button>
+            </div>
+
+            <!-- Buy / Sell Toggle -->
+            <div class="grid grid-cols-2 gap-1.5 text-xs">
+              <button id="btnSideBuy" class="py-2 rounded-lg font-bold btn-buy transition-all">קנייה (BUY)</button>
+              <button id="btnSideSell" class="py-2 rounded-lg font-bold chip-off transition-all">מכירה (SELL)</button>
+            </div>
+
+            <!-- Option Contract Selector (shown when inst === 'option') -->
+            <div id="optionControls" class="hidden flex-col gap-2 p-2.5 rounded-lg surf-content text-xs">
+              <div class="grid grid-cols-2 gap-1.5">
+                <button data-opttype="call" class="opttype-btn py-1 rounded-md font-bold chip-on">CALL (רכש)</button>
+                <button data-opttype="put" class="opttype-btn py-1 rounded-md font-bold chip-off">PUT (מכר)</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="flex flex-col gap-1">
+                  <span class="text-[var(--muted-foreground)]">פקיעה</span>
+                  <select id="optExpSelect" class="input-box rounded-md px-2 py-1.5 text-xs ltr font-mono"></select>
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-[var(--muted-foreground)]">סטרייק (Strike)</span>
+                  <select id="optStrikeSelect" class="input-box rounded-md px-2 py-1.5 text-xs ltr font-mono"></select>
+                </label>
+              </div>
+              <div id="optQuoteBox" class="grid grid-cols-3 gap-1.5 pt-1 border-t border-[var(--border)] text-center font-mono tabular ltr">
+                <div><div class="text-[var(--muted-foreground)]">Bid</div><div id="optBid" class="font-semibold">-</div></div>
+                <div><div class="text-[var(--muted-foreground)]">Mid</div><div id="optMid" class="font-bold">-</div></div>
+                <div><div class="text-[var(--muted-foreground)]">Ask</div><div id="optAsk" class="font-semibold">-</div></div>
+              </div>
+              <div class="grid grid-cols-4 gap-1 text-center font-mono tabular ltr text-xs">
+                <div class="p-1 rounded bg-[var(--background)]"><div class="text-[var(--muted-foreground)]">Δ</div><div id="optDelta">-</div></div>
+                <div class="p-1 rounded bg-[var(--background)]"><div class="text-[var(--muted-foreground)]">Γ</div><div id="optGamma">-</div></div>
+                <div class="p-1 rounded bg-[var(--background)]"><div class="text-[var(--muted-foreground)]">Θ</div><div id="optTheta">-</div></div>
+                <div class="p-1 rounded bg-[var(--background)]"><div class="text-[var(--muted-foreground)]">IV</div><div id="optIV">-</div></div>
+              </div>
+              <div class="text-[var(--muted-foreground)]">
+                כל חוזה = <span class="font-mono font-semibold text-[var(--foreground)]">100</span> מניות · איזון בפקיעה: <span id="optBE" class="font-mono font-semibold text-[var(--foreground)] ltr">-</span>
+              </div>
+            </div>
+
+            <!-- Order Type -->
+            <div class="flex flex-col gap-1 text-xs">
+              <span class="text-[var(--muted-foreground)]">סוג פקודה</span>
+              <div class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                <button data-otype="market" class="otype-btn py-1 rounded font-medium tab-active">Market</button>
+                <button data-otype="limit" class="otype-btn py-1 rounded font-medium tab-idle">Limit</button>
+                <button data-otype="stop" class="otype-btn py-1 rounded font-medium tab-idle">Stop</button>
+              </div>
+            </div>
+
+            <!-- Price Input (Limit / Stop) -->
+            <div id="limitPriceGroup" class="hidden flex-col gap-1 text-xs">
+              <div class="flex justify-between">
+                <span id="limitPriceLabel" class="text-[var(--muted-foreground)]">מחיר לימיט ($)</span>
+                <button id="btnUseMarket" class="text-[var(--link)] hover:underline">הצב מחיר שוק</button>
+              </div>
+              <input id="orderPriceInput" type="number" step="0.01" min="0.01" class="input-box rounded-lg px-2.5 py-2 text-sm font-mono tabular ltr" />
+            </div>
+
+            <!-- Quantity Input -->
+            <div class="flex flex-col gap-1.5 text-xs">
+              <div class="flex justify-between">
+                <span id="qtyLabel" class="text-[var(--muted-foreground)]">כמות (מניות)</span>
+                <span id="heldLabel" class="text-[var(--muted-foreground)] font-mono ltr">בתיק: 0</span>
+              </div>
+              <input id="orderQtyInput" type="number" min="1" step="1" value="10" class="input-box rounded-lg px-2.5 py-2 text-sm font-mono tabular ltr" />
+              <div class="grid grid-cols-6 gap-1 text-xs font-mono ltr">
+                <button data-qact="+1" class="qty-chip py-1 rounded chip-off">+1</button>
+                <button data-qact="+5" class="qty-chip py-1 rounded chip-off">+5</button>
+                <button data-qact="+10" class="qty-chip py-1 rounded chip-off">+10</button>
+                <button data-qact="25%" class="qty-chip py-1 rounded chip-off">25%</button>
+                <button data-qact="50%" class="qty-chip py-1 rounded chip-off">50%</button>
+                <button data-qact="MAX" class="qty-chip py-1 rounded chip-off">MAX</button>
+              </div>
+            </div>
+
+            <!-- Optional SL / TP (stocks only) -->
+            <div id="sltpGroup" class="flex flex-col gap-1.5 pt-1 border-t border-[var(--border)] text-xs">
+              <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-[var(--muted-foreground)]">הגנות אוטומטיות (SL / TP)</span>
+                <input id="chkSltp" type="checkbox" class="accent-[var(--primary)]" />
+              </label>
+              <div id="sltpInputs" class="hidden grid grid-cols-2 gap-2">
+                <label class="flex flex-col gap-1">
+                  <span class="text-[var(--error)]">Stop Loss ($)</span>
+                  <input id="slInput" type="number" step="0.01" class="input-box rounded-md px-2 py-1 text-xs font-mono tabular ltr" placeholder="אופציונלי" />
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-[var(--success)]">Take Profit ($)</span>
+                  <input id="tpInput" type="number" step="0.01" class="input-box rounded-md px-2 py-1 text-xs font-mono tabular ltr" placeholder="אופציונלי" />
+                </label>
+              </div>
+            </div>
+
+            <!-- Slippage realism toggle -->
+            <label class="flex items-center justify-between text-xs pt-1 border-t border-[var(--border)] cursor-pointer">
+              <span class="text-[var(--muted-foreground)]">הדמיית Slippage ועמלות</span>
+              <input id="chkSlippage" type="checkbox" checked class="accent-[var(--primary)]" />
+            </label>
+
+            <!-- Summary Box -->
+            <div class="p-2.5 rounded-lg surf-content flex flex-col gap-1.5 text-xs">
+              <div class="flex justify-between">
+                <span class="text-[var(--muted-foreground)]">מחיר משוער</span>
+                <span id="sumEstPrice" class="font-mono tabular ltr font-semibold">$0.00</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-[var(--muted-foreground)]">עמלה + Slippage</span>
+                <span id="sumFees" class="font-mono tabular ltr">$0.00</span>
+              </div>
+              <div class="flex justify-between pt-1 border-t border-[var(--border)]">
+                <span class="font-semibold">סה״כ לעסקה</span>
+                <span id="sumTotal" class="font-mono tabular ltr font-bold text-sm">$0.00</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-[var(--muted-foreground)]">כוח קנייה פנוי</span>
+                <span id="sumBuyingPower" class="font-mono tabular ltr">$100,000.00</span>
+              </div>
+            </div>
+
+            <!-- Confirmation guard (enabled by default in Live/Original mode) -->
+            <label class="flex items-center justify-between text-xs cursor-pointer">
+              <span class="text-[var(--muted-foreground)]">אישור לפני ביצוע (נגד טעויות)</span>
+              <input id="chkConfirmTrade" type="checkbox" checked class="accent-[var(--primary)]" />
+            </label>
+
+            <!-- Inline Error -->
+            <div id="orderError" class="hidden text-xs p-2 rounded-lg pill-down font-medium"></div>
+
+            <!-- Inline 2-step Confirmation Panel -->
+            <div id="orderConfirmBox" class="hidden flex-col gap-2 p-2.5 rounded-lg surf-content border border-[var(--border)] text-xs">
+              <div class="font-bold text-[var(--foreground)]">אישור סופי לפני ביצוע:</div>
+              <div id="orderConfirmText" class="font-mono ltr text-[var(--muted-foreground)]"></div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button id="btnConfirmExecute" class="py-1.5 rounded-lg font-bold btn-primary cursor-pointer">אשר ובצע</button>
+                <button id="btnConfirmCancel" class="py-1.5 rounded-lg font-semibold chip-off cursor-pointer">ביטול</button>
+              </div>
+            </div>
+
+            <!-- Submit Button -->
+            <button id="btnSubmitOrder" class="w-full py-2.5 rounded-xl font-bold text-sm btn-buy transition-all cursor-pointer">
+              שלח פקודת קנייה · NVDA
+            </button>
+
+            <!-- Shortcut to Options Chain -->
+            <button id="btnJumpOptions" class="w-full py-1.5 rounded-lg text-xs font-medium chip-off transition-colors">
+              פתח שרשרת אופציות מלאה ל-<span id="jumpOptSym" class="font-mono ltr">NVDA</span> ←
+            </button>
+          </aside>
+        </div>
+
+        <!-- Bottom Dock: Positions / Open Orders / History -->
+        <section class="surf-card rounded-xl overflow-hidden min-w-0">
+          <div class="px-3 py-2 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 bg-[var(--content)]">
+            <div class="flex items-center gap-1 overflow-x-auto max-w-full">
+              <button data-dock="positions" class="dock-tab px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap tab-active">
+                פוזיציות פתוחות <span id="cntPositions" class="font-mono tabular mr-1">(0)</span>
+              </button>
+              <button data-dock="orders" class="dock-tab px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap tab-idle">
+                פקודות ממתינות <span id="cntOrders" class="font-mono tabular mr-1">(0)</span>
+              </button>
+              <button data-dock="history" class="dock-tab px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap tab-idle">
+                היסטוריית עסקאות <span id="cntHistory" class="font-mono tabular mr-1">(0)</span>
+              </button>
+            </div>
+            <button id="btnCloseAll" class="hidden px-2.5 py-1 rounded-md text-xs font-semibold pill-down hover:opacity-80">סגור הכול</button>
+          </div>
+          <div id="dockContent" class="overflow-x-auto scroll-thin min-h-[140px]"></div>
+        </section>
+      </section>
+
+      <!-- ==================== VIEW 2: OPTIONS CHAIN ==================== -->
+      <section id="view-options" class="hidden flex-col gap-3 min-w-0">
+        <!-- Options Header Card -->
+        <div class="surf-card rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-2 text-xs">
+              <span class="text-[var(--muted-foreground)] font-medium">נכס בסיס:</span>
+              <select id="chainSymSelect" class="input-box rounded-lg px-2.5 py-1.5 font-mono font-bold text-sm ltr"></select>
+            </label>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-[var(--muted-foreground)]">מחיר נוכחי:</span>
+              <span id="chainSpotPrice" class="font-mono font-bold text-sm tabular ltr">$138.40</span>
+              <span id="chainIVBadge" class="px-2 py-0.5 rounded pill-warn font-mono ltr">IV 42%</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-[var(--muted-foreground)]">פקיעה:</span>
+            <div id="chainExpPills" class="flex flex-wrap items-center gap-1"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-3 min-w-0">
+          <!-- Chain Matrix -->
+          <div class="xl:col-span-8 surf-card rounded-xl overflow-hidden min-w-0">
+            <div class="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between bg-[var(--content)] text-xs">
+              <span class="font-bold" style="color: var(--success);">CALLS (אופציות רכש)</span>
+              <span class="text-[var(--muted-foreground)]">לחץ על Bid למכירה או Ask לקנייה · Black-Scholes בזמן אמת</span>
+              <span class="font-bold" style="color: var(--error);">PUTS (אופציות מכר)</span>
+            </div>
+            <div class="overflow-x-auto scroll-thin">
+              <table class="w-full text-xs border-collapse min-w-[760px]">
+                <thead>
+                  <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] font-mono">
+                    <th class="px-2 py-2 text-center">IV</th>
+                    <th class="px-2 py-2 text-center">Delta</th>
+                    <th class="px-2 py-2 text-center">Theta</th>
+                    <th class="px-2 py-2 text-center">Bid</th>
+                    <th class="px-2 py-2 text-center">Ask</th>
+                    <th class="px-3 py-2 text-center font-bold text-[var(--foreground)] bg-[var(--content)]">Strike</th>
+                    <th class="px-2 py-2 text-center">Bid</th>
+                    <th class="px-2 py-2 text-center">Ask</th>
+                    <th class="px-2 py-2 text-center">Delta</th>
+                    <th class="px-2 py-2 text-center">Theta</th>
+                    <th class="px-2 py-2 text-center">IV</th>
+                  </tr>
+                </thead>
+                <tbody id="chainTableBody" class="divide-y divide-[var(--border)] font-mono tabular ltr"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Interactive Payoff Analyzer -->
+          <div class="xl:col-span-4 surf-card rounded-xl p-3 flex flex-col gap-3 min-w-0">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-sm font-bold">גרף רווח/הפסד לפקיעה (Payoff)</h2>
+                <p id="payoffTitle" class="text-xs text-[var(--muted-foreground)] font-mono ltr">בחר חוזה בשרשרת</p>
+              </div>
+              <div class="flex items-center gap-1 text-xs">
+                <button id="payoffBuyBtn" class="px-2 py-1 rounded-md font-semibold chip-on">Long</button>
+                <button id="payoffSellBtn" class="px-2 py-1 rounded-md font-semibold chip-off">Short</button>
+              </div>
+            </div>
+
+            <div class="w-full h-[250px] relative">
+              <canvas id="payoffCanvas" class="w-full h-full block"></canvas>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-xs text-center">
+              <div class="p-2 rounded-lg surf-content">
+                <div class="text-[var(--muted-foreground)]">נקודת איזון</div>
+                <div id="payoffBE" class="font-mono font-bold tabular ltr mt-0.5">-</div>
+              </div>
+              <div class="p-2 rounded-lg surf-content">
+                <div class="text-[var(--muted-foreground)]">רווח מקס׳</div>
+                <div id="payoffMaxProfit" class="font-mono font-bold tabular ltr mt-0.5" style="color: var(--success);">-</div>
+              </div>
+              <div class="p-2 rounded-lg surf-content">
+                <div class="text-[var(--muted-foreground)]">הפסד מקס׳</div>
+                <div id="payoffMaxLoss" class="font-mono font-bold tabular ltr mt-0.5" style="color: var(--error);">-</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1.5 text-xs text-center font-mono tabular ltr">
+              <div class="p-1.5 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Delta</div><div id="payoffDelta" class="font-semibold">-</div></div>
+              <div class="p-1.5 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Gamma</div><div id="payoffGamma" class="font-semibold">-</div></div>
+              <div class="p-1.5 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Theta</div><div id="payoffTheta" class="font-semibold">-</div></div>
+              <div class="p-1.5 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Vega</div><div id="payoffVega" class="font-semibold">-</div></div>
+            </div>
+
+            <button id="btnSendPayoffToTicket" class="w-full py-2 rounded-xl font-bold text-sm btn-primary cursor-pointer">
+              שלח חוזה לכרטיס הפקודה
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: PORTFOLIO & ANALYTICS ==================== -->
+      <section id="view-portfolio" class="hidden flex-col gap-3 min-w-0">
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="surf-card rounded-xl p-3">
+            <div class="text-xs text-[var(--muted-foreground)]">שווי תיק כולל</div>
+            <div id="pfEquity" class="text-xl font-bold font-mono tabular ltr mt-1">$100,000.00</div>
+            <div id="pfReturnPct" class="text-xs font-mono tabular ltr mt-0.5" style="color: var(--success);">+0.00% מהתחלה</div>
+          </div>
+          <div class="surf-card rounded-xl p-3">
+            <div class="text-xs text-[var(--muted-foreground)]">רווח/הפסד ממומש</div>
+            <div id="pfRealized" class="text-xl font-bold font-mono tabular ltr mt-1">$0.00</div>
+            <div id="pfFees" class="text-xs text-[var(--muted-foreground)] font-mono tabular ltr mt-0.5">עמלות: $0.00</div>
+          </div>
+          <div class="surf-card rounded-xl p-3">
+            <div class="text-xs text-[var(--muted-foreground)]">אחוז הצלחה (Win Rate)</div>
+            <div id="pfWinRate" class="text-xl font-bold font-mono tabular ltr mt-1">-</div>
+            <div id="pfTradesCount" class="text-xs text-[var(--muted-foreground)] mt-0.5">0 עסקאות סגורות</div>
+          </div>
+          <div class="surf-card rounded-xl p-3">
+            <div class="text-xs text-[var(--muted-foreground)]">ירידה מקסימלית (Max DD)</div>
+            <div id="pfMaxDD" class="text-xl font-bold font-mono tabular ltr mt-1">0.00%</div>
+            <div id="pfExposure" class="text-xs text-[var(--muted-foreground)] mt-0.5">חשיפה: 0%</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 min-w-0">
+          <!-- Equity Curve -->
+          <div class="lg:col-span-8 surf-card rounded-xl p-3 flex flex-col gap-2 min-w-0">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold">עקומת הון (Equity Curve)</h2>
+              <span class="text-xs text-[var(--muted-foreground)] font-mono ltr">Start: $100,000</span>
+            </div>
+            <div class="w-full h-[260px]">
+              <canvas id="equityCanvas" class="w-full h-full block"></canvas>
+            </div>
+          </div>
+
+          <!-- Allocation Breakdown -->
+          <div class="lg:col-span-4 surf-card rounded-xl p-3 flex flex-col gap-3 min-w-0">
+            <h2 class="text-sm font-bold">חלוקת הון</h2>
+            <div id="allocBars" class="flex flex-col gap-2.5 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- Full Positions Snapshot -->
+        <div class="surf-card rounded-xl overflow-hidden min-w-0">
+          <div class="px-3 py-2 border-b border-[var(--border)] bg-[var(--content)] text-xs font-bold">
+            פירוט כל האחזקות (מניות + אופציות)
+          </div>
+          <div id="pfPositionsTable" class="overflow-x-auto scroll-thin"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: BOT-READY API ==================== -->
+      <section id="view-api" class="hidden flex-col gap-3 min-w-0">
+        <div class="surf-card rounded-xl p-4 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-bold">ממשק API פנימי מוכן לחיבור בוטים (שלב 2)</h2>
+                <span id="apiEnvBadge" class="px-2 py-0.5 rounded text-xs font-mono font-bold pill-primary">LIVE</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+                האתר מפריד לחלוטין בין <code class="font-mono ltr text-[var(--code-foreground)]">live</code> (האתר המקורי) לבין <code class="font-mono ltr text-[var(--code-foreground)]">sandbox</code> (סביבת נסיונות). אפשר להריץ בוטים רק ב-Sandbox עד שהמספרים מושלמים!
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnRunSanity" class="px-3 py-1.5 rounded-lg text-xs font-semibold chip-on cursor-pointer">בדיקת דיוק מספרים</button>
+              <button id="btnApiSampleBuy" class="px-3 py-1.5 rounded-lg text-xs font-semibold btn-primary cursor-pointer">פקודת דמו (1 מניה)</button>
+              <button id="btnRefreshApi" class="px-3 py-1.5 rounded-lg text-xs font-semibold chip-off cursor-pointer">רענן Snapshot</button>
+            </div>
+          </div>
+          <div id="sanityResultBox" class="hidden grid grid-cols-1 md:grid-cols-3 gap-2 text-xs pt-2 border-t border-[var(--border)]"></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 min-w-0">
+          <div class="surf-card rounded-xl p-3 flex flex-col gap-2 min-w-0">
+            <h3 class="text-xs font-bold">שיטות זמינות לבוט</h3>
+            <pre id="apiDocsPre" class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-mono ltr overflow-x-auto scroll-thin leading-relaxed text-[var(--code-foreground)]"></pre>
+          </div>
+          <div class="surf-card rounded-xl p-3 flex flex-col gap-2 min-w-0">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold">Snapshot חי של המצב (JSON)</h3>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">Live State</span>
+            </div>
+            <pre id="apiSnapshotPre" class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-mono ltr overflow-auto scroll-thin max-h-[300px] text-[var(--code-foreground)]"></pre>
+          </div>
+        </div>
+
+        <div class="surf-card rounded-xl p-3 flex flex-col gap-2 min-w-0">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold">יומן אירועים (Event Stream)</h3>
+            <span id="eventCount" class="text-xs font-mono tabular text-[var(--muted-foreground)]">0 אירועים</span>
+          </div>
+          <div id="apiEventLog" class="flex flex-col gap-1 max-h-[260px] overflow-y-auto scroll-thin font-mono text-xs ltr"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Toast Notifications -->
+    <div id="toastContainer" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-[340px] pointer-events-none"></div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================
+  // 1. UTILITIES & MATH (Black-Scholes-Merton + Indicators)
+  // =========================================================
+  const fmtUSD = (v, dec = 2) => {
+    const num = Number.isFinite(v) ? v : 0;
+    const sign = num < 0 ? '-' : '';
+    return `${sign}$${Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+  };
+  const fmtSignedUSD = (v, dec = 2) => {
+    const num = Number.isFinite(v) ? v : 0;
+    const sign = num > 0 ? '+' : num < 0 ? '-' : '';
+    return `${sign}$${Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+  };
+  const fmtPct = (v, dec = 2) => `${v > 0 ? '+' : ''}${v.toFixed(dec)}%`;
+  const fmtCompact = (n) => {
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+    return Math.round(n).toString();
+  };
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  const randNorm = () => {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  };
+  const formatTime = (ts) => {
+    const d = new Date(ts);
+    return d.toTimeString().slice(0, 8);
+  };
+  const formatShortTime = (ts, tf) => {
+    const d = new Date(ts);
+    if (tf === '1D') {
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+
+  // Standard Normal PDF & CDF (Abramowitz & Stegun)
+  function normPdf(x) {
+    return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+  }
+  function normCdf(x) {
+    const sign = x < 0 ? -1 : 1;
+    const ax = Math.abs(x) / Math.sqrt(2);
+    const t = 1 / (1 + 0.3275911 * ax);
+    const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741, a4 = -1.453152027, a5 = 1.061405429;
+    const erf = 1 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-ax * ax);
+    return 0.5 * (1 + sign * erf);
+  }
+
+  // Black-Scholes-Merton Pricing & Greeks
+  function blackScholes(S, K, T, r, sigma, type) {
+    const safeT = Math.max(T, 1 / 36500);
+    const safeSigma = Math.max(sigma, 0.05);
+    const sqrtT = Math.sqrt(safeT);
+    const d1 = (Math.log(S / K) + (r + 0.5 * safeSigma * safeSigma) * safeT) / (safeSigma * sqrtT);
+    const d2 = d1 - safeSigma * sqrtT;
+    const pdf = normPdf(d1);
+    const disc = Math.exp(-r * safeT);
+
+    let price, delta, thetaAnnual;
+    if (type === 'call') {
+      price = S * normCdf(d1) - K * disc * normCdf(d2);
+      delta = normCdf(d1);
+      thetaAnnual = -(S * pdf * safeSigma) / (2 * sqrtT) - r * K * disc * normCdf(d2);
+    } else {
+      price = K * disc * normCdf(-d2) - S * normCdf(-d1);
+      delta = normCdf(d1) - 1;
+      thetaAnnual = -(S * pdf * safeSigma) / (2 * sqrtT) + r * K * disc * normCdf(-d2);
+    }
+    const gamma = pdf / (S * safeSigma * sqrtT);
+    const vega = (S * pdf * sqrtT) / 100; // per 1% IV change
+    const theta = thetaAnnual / 365; // per calendar day
+    return {
+      price: Math.max(0.01, price),
+      delta,
+      gamma,
+      theta,
+      vega
+    };
+  }
+
+  // Strike step selector based on stock price
+  function strikeStep(price) {
+    if (price < 50) return 1;
+    if (price < 150) return 2.5;
+    if (price < 350) return 5;
+    return 10;
+  }
+
+  // Technical indicators
+  function calcEMA(values, period) {
+    const out = new Array(values.length).fill(null);
+    if (values.length < period) return out;
+    let sum = 0;
+    for (let i = 0; i < period; i++) sum += values[i];
+    out[period - 1] = sum / period;
+    const k = 2 / (period + 1);
+    for (let i = period; i < values.length; i++) {
+      out[i] = values[i] * k + out[i - 1] * (1 - k);
+    }
+    return out;
+  }
+  function calcBollinger(values, period = 20, mult = 2) {
+    const mid = new Array(values.length).fill(null);
+    const upper = new Array(values.length).fill(null);
+    const lower = new Array(values.length).fill(null);
+    for (let i = period - 1; i < values.length; i++) {
+      let sum = 0;
+      for (let j = i - period + 1; j <= i; j++) sum += values[j];
+      const avg = sum / period;
+      let varSum = 0;
+      for (let j = i - period + 1; j <= i; j++) varSum += (values[j] - avg) ** 2;
+      const sd = Math.sqrt(varSum / period);
+      mid[i] = avg;
+      upper[i] = avg + mult * sd;
+      lower[i] = avg - mult * sd;
+    }
+    return { mid, upper, lower };
+  }
+  function calcRSI(values, period = 14) {
+    const out = new Array(values.length).fill(null);
+    if (values.length <= period) return out;
+    let gainSum = 0, lossSum = 0;
+    for (let i = 1; i <= period; i++) {
+      const diff = values[i] - values[i - 1];
+      if (diff >= 0) gainSum += diff; else lossSum -= diff;
+    }
+    let avgGain = gainSum / period;
+    let avgLoss = lossSum / period;
+    out[period] = avgLoss === 0 ? 100 : 100 - (100 / (1 + avgGain / avgLoss));
+    for (let i = period + 1; i < values.length; i++) {
+      const diff = values[i] - values[i - 1];
+      const g = diff > 0 ? diff : 0;
+      const l = diff < 0 ? -diff : 0;
+      avgGain = (avgGain * (period - 1) + g) / period;
+      avgLoss = (avgLoss * (period - 1) + l) / period;
+      out[i] = avgLoss === 0 ? 100 : 100 - (100 / (1 + avgGain / avgLoss));
+    }
+    return out;
+  }
+
+  // Theme reader for canvas
+  function getThemeColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const read = (k, fb) => (cs.getPropertyValue(k) || '').trim() || fb;
+    return {
+      bg: read('--card', '#14171f'),
+      content: read('--content', '#1b202b'),
+      border: read('--border', 'rgba(148,163,184,0.22)'),
+      fg: read('--foreground', '#e2e8f0'),
+      muted: read('--muted-foreground', '#94a3b8'),
+      primary: read('--primary', '#3b82f6'),
+      success: read('--success', '#10b981'),
+      error: read('--error', '#ef4444'),
+      warning: read('--warning', '#f59e0b'),
+      chart1: read('--chart-1', '#3b82f6'),
+      chart2: read('--chart-2', '#f59e0b'),
+      chart3: read('--chart-3', '#06b6d4'),
+      chart4: read('--chart-4', '#10b981'),
+    };
+  }
+
+  // =========================================================
+  // 2. MARKET UNIVERSE & EXCHANGE STATE
+  // =========================================================
+  const INITIAL_CASH = 100000;
+  const RISK_FREE_RATE = 0.042;
+  const EXPIRIES_DAYS = [7, 14, 30, 60, 90];
+  const TF_MS = { '1m': 60000, '5m': 300000, '15m': 900000, '1H': 3600000, '1D': 86400000 };
+  const STORAGE_KEYS = {
+    live: 'apexdemo_live_v1',
+    sandbox: 'apexdemo_sandbox_v1'
+  };
+
+  function createEmptyAccount() {
+    return {
+      cash: INITIAL_CASH,
+      realizedPnl: 0,
+      totalFees: 0,
+      positions: [],
+      orders: [],
+      trades: [],
+      equityCurve: [],
+      peakEquity: INITIAL_CASH,
+      maxDrawdown: 0,
+      events: [],
+      idSeq: 100
+    };
+  }
+
+  const UNIVERSE_DEF = [
+    { symbol: 'NVDA', name: 'NVIDIA Corporation', sector: 'שבבים ו-AI', kind: 'stock', price: 138.40, iv: 0.44, vol: 0.011 },
+    { symbol: 'AAPL', name: 'Apple Inc.', sector: 'טכנולוגיה', kind: 'stock', price: 248.20, iv: 0.24, vol: 0.0065 },
+    { symbol: 'TSLA', name: 'Tesla, Inc.', sector: 'רכב ואנרגיה', kind: 'stock', price: 412.60, iv: 0.62, vol: 0.016 },
+    { symbol: 'MSFT', name: 'Microsoft Corp.', sector: 'תוכנה וענן', kind: 'stock', price: 438.90, iv: 0.23, vol: 0.006 },
+    { symbol: 'META', name: 'Meta Platforms', sector: 'רשתות ו-AI', kind: 'stock', price: 618.50, iv: 0.36, vol: 0.0095 },
+    { symbol: 'AMZN', name: 'Amazon.com Inc.', sector: 'מסחר וענן', kind: 'stock', price: 224.80, iv: 0.30, vol: 0.008 },
+    { symbol: 'SPY',  name: 'SPDR S&P 500 ETF', sector: 'מדד שוק', kind: 'etf',   price: 598.30, iv: 0.14, vol: 0.004 },
+    { symbol: 'QQQ',  name: 'Invesco QQQ Trust', sector: 'מדד נאסד״ק', kind: 'etf', price: 521.40, iv: 0.18, vol: 0.0055 }
+  ];
+
+  const REGIME_PARAMS = {
+    normal:   { drift: 0.00004, volMult: 1.0 },
+    volatile: { drift: 0.0,     volMult: 2.15 },
+    bull:     { drift: 0.0014,  volMult: 1.15 },
+    bear:     { drift: -0.0014, volMult: 1.55 }
+  };
+
+  // Core runtime state
+  const state = {
+    env: 'live', // 'live' (המקורי) | 'sandbox' (נסיונות)
+    confirmLive: true,
+    confirmSandbox: false,
+    pendingConfirmReq: null,
+    running: true,
+    speed: 1,
+    regime: 'normal',
+    simTime: Date.now(),
+    view: 'terminal',
+    dockTab: 'positions',
+    selectedSymbol: 'NVDA',
+    tf: '5m',
+    chartType: 'candles',
+    indicators: { ema9: true, ema21: true, bb: false, vol: true, rsi: false },
+    watchFilter: 'all',
+    watchQuery: '',
+    // Order Ticket
+    inst: 'stock', // stock | option
+    side: 'buy',   // buy | sell
+    orderType: 'market', // market | limit | stop
+    optType: 'call',
+    optDays: 30,
+    optStrike: 140,
+    useSlippage: true,
+    // Options Chain view
+    chainSymbol: 'NVDA',
+    chainDays: 30,
+    payoffSelection: { symbol: 'NVDA', type: 'call', days: 30, strike: 140, side: 'buy' },
+    // Shared Market Data
+    assets: {},
+    // Completely Isolated Accounts
+    accounts: {
+      live: createEmptyAccount(),
+      sandbox: createEmptyAccount()
+    },
+    listeners: new Set()
+  };
+
+  // Route account fields dynamically to the currently selected environment
+  ['cash', 'realizedPnl', 'totalFees', 'positions', 'orders', 'trades', 'equityCurve', 'peakEquity', 'maxDrawdown', 'events', 'idSeq'].forEach(field => {
+    Object.defineProperty(state, field, {
+      get() { return state.accounts[state.env][field]; },
+      set(val) { state.accounts[state.env][field] = val; },
+      enumerable: true
+    });
+  });
+
+  function nextId(prefix = 'ORD') {
+    state.idSeq += 1;
+    return `${prefix}-${state.idSeq}`;
+  }
+
+  function makeOptionKey(symbol, type, days, strike) {
+    return `${symbol}_${type.toUpperCase()}_${days}D_${strike}`;
+  }
+
+  function generateHistory(basePrice, vol, count = 140, stepMs = 300000, endTime = Date.now()) {
+    const candles = [];
+    // Walk backwards then reverse? Better: walk forward from plausible starting price
+    let p = basePrice * (0.94 + Math.random() * 0.08);
+    const startTime = endTime - count * stepMs;
+    for (let i = 0; i < count; i++) {
+      const drift = (basePrice - p) * 0.035; // gently pull toward basePrice
+      const change = p * (vol * randNorm() * 0.85) + drift;
+      const open = p;
+      const close = Math.max(1, +(open + change).toFixed(2));
+      const wickUp = Math.abs(randNorm()) * open * vol * 0.5;
+      const wickDn = Math.abs(randNorm()) * open * vol * 0.5;
+      const high = +(Math.max(open, close) + wickUp).toFixed(2);
+      const low = Math.max(0.5, +(Math.min(open, close) - wickDn).toFixed(2));
+      const volume = Math.round((80000 + Math.abs(close - open) / open * 9000000) * (0.7 + Math.random() * 0.8));
+      candles.push({ t: startTime + i * stepMs, o: open, h: high, l: low, c: close, v: volume });
+      p = close;
+    }
+    return candles;
+  }
+
+  function initAssets() {
+    const now = state.simTime;
+    UNIVERSE_DEF.forEach(def => {
+      const baseCandles = generateHistory(def.price, def.vol, 140, TF_MS['5m'], now);
+      const last = baseCandles[baseCandles.length - 1];
+      const openDay = baseCandles[Math.max(0, baseCandles.length - 36)].o;
+      const candlesByTf = {
+        '1m': generateHistory(last.c, def.vol * 0.55, 130, TF_MS['1m'], now),
+        '5m': baseCandles,
+        '15m': generateHistory(last.c, def.vol * 1.4, 120, TF_MS['15m'], now),
+        '1H': generateHistory(last.c, def.vol * 2.1, 110, TF_MS['1H'], now),
+        '1D': generateHistory(last.c, def.vol * 3.8, 100, TF_MS['1D'], now)
+      };
+      // Align last candle close across timeframes
+      Object.values(candlesByTf).forEach(arr => {
+        arr[arr.length - 1].c = last.c;
+        arr[arr.length - 1].h = Math.max(arr[arr.length - 1].h, last.c);
+        arr[arr.length - 1].l = Math.min(arr[arr.length - 1].l, last.c);
+      });
+      const tape = [];
+      for (let i = 0; i < 14; i++) {
+        const up = Math.random() >= 0.48;
+        tape.push({
+          price: +(last.c + (up ? 0.01 : -0.01) * Math.floor(Math.random() * 4)).toFixed(2),
+          qty: Math.round(10 + Math.random() * 450),
+          time: formatTime(now - i * 2400),
+          up
+        });
+      }
+      state.assets[def.symbol] = {
+        ...def,
+        price: last.c,
+        prevPrice: last.c,
+        dayOpen: openDay,
+        dayHigh: Math.max(...baseCandles.slice(-36).map(c => c.h)),
+        dayLow: Math.min(...baseCandles.slice(-36).map(c => c.l)),
+        dayVol: baseCandles.slice(-36).reduce((s, c) => s + c.v, 0),
+        candlesByTf,
+        tape,
+        flash: 0, // 1 up, -1 down
+        tickCount: 0
+      };
+    });
+    syncPayoffAndStrikeDefaults();
+  }
+
+  function syncPayoffAndStrikeDefaults() {
+    const a = state.assets[state.selectedSymbol];
+    if (!a) return;
+    const step = strikeStep(a.price);
+    const atm = Math.round(a.price / step) * step;
+    state.optStrike = atm;
+    state.payoffSelection = {
+      symbol: state.chainSymbol,
+      type: 'call',
+      days: state.chainDays,
+      strike: Math.round(state.assets[state.chainSymbol].price / strikeStep(state.assets[state.chainSymbol].price)) * strikeStep(state.assets[state.chainSymbol].price),
+      side: 'buy'
+    };
+  }
+
+  // Persistence (strictly isolated per environment)
+  function saveAccount(targetEnv = state.env) {
+    try {
+      const acc = state.accounts[targetEnv];
+      const payload = {
+        cash: acc.cash,
+        realizedPnl: acc.realizedPnl,
+        totalFees: acc.totalFees,
+        positions: acc.positions,
+        orders: acc.orders,
+        trades: acc.trades.slice(0, 120),
+        equityCurve: acc.equityCurve.slice(-160),
+        peakEquity: acc.peakEquity,
+        maxDrawdown: acc.maxDrawdown,
+        idSeq: acc.idSeq
+      };
+      localStorage.setItem(STORAGE_KEYS[targetEnv], JSON.stringify(payload));
+    } catch (_) {}
+  }
+  function loadAccount(targetEnv = 'live') {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS[targetEnv]);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      const acc = state.accounts[targetEnv];
+      if (typeof d.cash === 'number') acc.cash = d.cash;
+      if (typeof d.realizedPnl === 'number') acc.realizedPnl = d.realizedPnl;
+      if (typeof d.totalFees === 'number') acc.totalFees = d.totalFees;
+      if (Array.isArray(d.positions)) acc.positions = d.positions;
+      if (Array.isArray(d.orders)) acc.orders = d.orders;
+      if (Array.isArray(d.trades)) acc.trades = d.trades;
+      if (Array.isArray(d.equityCurve)) acc.equityCurve = d.equityCurve;
+      if (typeof d.peakEquity === 'number') acc.peakEquity = d.peakEquity;
+      if (typeof d.maxDrawdown === 'number') acc.maxDrawdown = d.maxDrawdown;
+      if (typeof d.idSeq === 'number') acc.idSeq = d.idSeq;
+    } catch (_) {}
+  }
+
+  function switchEnv(nextEnv) {
+    if (nextEnv !== 'live' && nextEnv !== 'sandbox') return;
+    state.env = nextEnv;
+    state.pendingConfirmReq = null;
+    const cBox = document.getElementById('orderConfirmBox');
+    if (cBox) cBox.classList.add('hidden');
+    document.getElementById('orderError')?.classList.add('hidden');
+
+    const isSandbox = nextEnv === 'sandbox';
+    const bLive = document.getElementById('btnEnvLive');
+    const bSand = document.getElementById('btnEnvSandbox');
+    if (bLive) bLive.className = `env-btn px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${!isSandbox ? 'pill-primary' : 'tab-idle'}`;
+    if (bSand) bSand.className = `env-btn px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${isSandbox ? 'pill-warn' : 'tab-idle'}`;
+
+    const banner = document.getElementById('sandboxBanner');
+    if (banner) banner.classList.toggle('hidden', !isSandbox);
+
+    const chk = document.getElementById('chkConfirmTrade');
+    if (chk) chk.checked = isSandbox ? state.confirmSandbox : state.confirmLive;
+
+    const tagText = isSandbox ? 'SANDBOX' : 'LIVE';
+    const tagCls = isSandbox ? 'px-1 rounded text-xs font-mono pill-warn' : 'px-1 rounded text-xs font-mono pill-primary';
+    const hTag = document.getElementById('hdrEnvTag');
+    const hTagM = document.getElementById('hdrEnvTagMob');
+    const apiTag = document.getElementById('apiEnvBadge');
+    if (hTag) { hTag.textContent = tagText; hTag.className = tagCls; }
+    if (hTagM) { hTagM.textContent = tagText; hTagM.className = tagCls; }
+    if (apiTag) { apiTag.textContent = tagText; apiTag.className = isSandbox ? 'px-2 py-0.5 rounded text-xs font-mono font-bold pill-warn' : 'px-2 py-0.5 rounded text-xs font-mono font-bold pill-primary'; }
+
+    if (state.equityCurve.length === 0) {
+      state.equityCurve.push({ t: state.simTime, eq: getPortfolioMetrics().equity });
+    }
+    showToast(isSandbox ? 'עברת לסביבת נסיונות (Sandbox) — מבודד מהמקורי' : 'חזרת לאתר המקורי (LIVE)', isSandbox ? 'primary' : 'success');
+    renderAll();
+  }
+
+  function cloneLiveToSandbox() {
+    const src = state.accounts.live;
+    state.accounts.sandbox = JSON.parse(JSON.stringify(src));
+    saveAccount('sandbox');
+    if (state.env !== 'sandbox') switchEnv('sandbox');
+    else renderAll();
+    showToast('מצב האתר המקורי שוכפל במלואו לנסיונות!', 'primary');
+  }
+
+  function runSanityCheck() {
+    const m = getPortfolioMetrics();
+    const expectedEq = +(m.cash + m.stockValue + m.optionValue).toFixed(2);
+    const eqDiff = Math.abs(m.equity - expectedEq);
+    const eqOk = eqDiff <= 0.01;
+
+    // Put-Call Parity test on current symbol ATM 30D
+    const sym = state.selectedSymbol;
+    const S = state.assets[sym].price;
+    const K = Math.round(S / strikeStep(S)) * strikeStep(S);
+    const T = 30 / 365;
+    const iv = state.assets[sym].iv;
+    const callP = blackScholes(S, K, T, RISK_FREE_RATE, iv, 'call').price;
+    const putP = blackScholes(S, K, T, RISK_FREE_RATE, iv, 'put').price;
+    const lhs = callP - putP;
+    const rhs = S - K * Math.exp(-RISK_FREE_RATE * T);
+    const parityDiff = Math.abs(lhs - rhs);
+    const parityOk = parityDiff <= 0.02;
+
+    // Isolation check (live and sandbox are distinct object references & keys)
+    const isoOk = state.accounts.live !== state.accounts.sandbox && STORAGE_KEYS.live !== STORAGE_KEYS.sandbox;
+
+    return {
+      ok: eqOk && parityOk && isoOk,
+      equityCheck: { ok: eqOk, equity: +m.equity.toFixed(2), expectedEq, diff: +eqDiff.toFixed(4) },
+      parityCheck: { ok: parityOk, symbol: sym, strike: K, diff: +parityDiff.toFixed(4) },
+      isolationCheck: { ok: isoOk, liveKey: STORAGE_KEYS.live, sandboxKey: STORAGE_KEYS.sandbox }
+    };
+  }
+
+  function logEvent(type, data) {
+    const ev = { id: nextId('EVT'), env: state.env, time: formatTime(state.simTime), type, data };
+    state.events.unshift(ev);
+    if (state.events.length > 60) state.events.pop();
+    state.listeners.forEach(fn => {
+      try { fn(ev); } catch (_) {}
+    });
+  }
+
+  // =========================================================
+  // 3. OPTIONS CHAIN PRICING ENGINE
+  // =========================================================
+  function getOptionQuote(symbol, type, days, strike) {
+    const asset = state.assets[symbol];
+    if (!asset) return null;
+    const S = asset.price;
+    const T = Math.max(days, 1) / 365;
+    // Realistic volatility skew (OTM puts carry higher IV)
+    const moneyness = (strike - S) / S;
+    const skew = moneyness < 0 ? Math.abs(moneyness) * 0.42 : moneyness * 0.14;
+    const termAdj = (30 / Math.max(days, 7)) ** 0.12 - 0.92;
+    const iv = clamp(asset.iv + skew + termAdj * 0.08, 0.09, 1.45);
+    const bs = blackScholes(S, strike, T, RISK_FREE_RATE, iv, type);
+    const halfSpread = Math.max(0.01, Math.min(0.65, bs.price * (type === 'call' ? 0.025 : 0.028) + 0.01));
+    const bid = Math.max(0.01, +(bs.price - halfSpread).toFixed(2));
+    const ask = +(bs.price + halfSpread).toFixed(2);
+    const mid = +((bid + ask) / 2).toFixed(2);
+    return {
+      symbol, type, days, strike,
+      spot: S,
+      iv,
+      bid, ask, mid,
+      delta: bs.delta,
+      gamma: bs.gamma,
+      theta: bs.theta,
+      vega: bs.vega,
+      breakeven: type === 'call' ? +(strike + mid).toFixed(2) : +(strike - mid).toFixed(2)
+    };
+  }
+
+  function getOptionStrikes(symbol) {
+    const asset = state.assets[symbol];
+    const step = strikeStep(asset.price);
+    const atm = Math.round(asset.price / step) * step;
+    const strikes = [];
+    for (let i = -5; i <= 5; i++) {
+      strikes.push(+(atm + i * step).toFixed(2));
+    }
+    return { atm, step, strikes };
+  }
+
+  // =========================================================
+  // 4. PORTFOLIO VALUATION & MATCHING ENGINE
+  // =========================================================
+  function getPositionMarkPrice(pos) {
+    if (pos.kind === 'stock') {
+      return state.assets[pos.symbol]?.price ?? pos.avgPrice;
+    }
+    const q = getOptionQuote(pos.symbol, pos.option.type, pos.option.days, pos.option.strike);
+    return q ? q.mid : pos.avgPrice;
+  }
+
+  function getPortfolioMetrics() {
+    let stockValue = 0;
+    let optionValue = 0;
+    let unrealizedPnl = 0;
+    for (const pos of state.positions) {
+      const mark = getPositionMarkPrice(pos);
+      const mult = pos.kind === 'option' ? 100 : 1;
+      const mv = mark * pos.qty * mult;
+      const cost = pos.avgPrice * pos.qty * mult;
+      if (pos.kind === 'stock') stockValue += mv; else optionValue += mv;
+      unrealizedPnl += (mv - cost);
+    }
+    const equity = state.cash + stockValue + optionValue;
+    const totalPnl = equity - INITIAL_CASH;
+    const returnPct = (totalPnl / INITIAL_CASH) * 100;
+    const closedWithPnl = state.trades.filter(t => typeof t.realizedPnl === 'number' && t.realizedPnl !== 0);
+    const wins = closedWithPnl.filter(t => t.realizedPnl > 0).length;
+    const winRate = closedWithPnl.length ? (wins / closedWithPnl.length) * 100 : null;
+    const exposure = equity > 0 ? ((Math.abs(stockValue) + Math.abs(optionValue)) / equity) * 100 : 0;
+    return {
+      equity, cash: state.cash, stockValue, optionValue,
+      unrealizedPnl, totalPnl, returnPct,
+      winRate, closedCount: closedWithPnl.length, exposure
+    };
+  }
+
+  function recordEquityPoint() {
+    const m = getPortfolioMetrics();
+    if (m.equity > state.peakEquity) state.peakEquity = m.equity;
+    const dd = state.peakEquity > 0 ? ((state.peakEquity - m.equity) / state.peakEquity) * 100 : 0;
+    if (dd > state.maxDrawdown) state.maxDrawdown = dd;
+    const last = state.equityCurve[state.equityCurve.length - 1];
+    if (!last || Math.abs(m.equity - last.eq) >= 0.01 || state.simTime - last.t > 12000) {
+      state.equityCurve.push({ t: state.simTime, eq: +m.equity.toFixed(2) });
+      if (state.equityCurve.length > 160) state.equityCurve.shift();
+    }
+  }
+
+  function calcFeeAndSlippage(kind, qty, refPrice, side) {
+    const useSlip = state.useSlippage;
+    let slippagePerUnit = 0;
+    let fee = 0;
+    if (kind === 'option') {
+      fee = useSlip ? +(qty * 0.65).toFixed(2) : 0;
+      slippagePerUnit = useSlip ? Math.max(0.01, +(refPrice * 0.008).toFixed(2)) : 0;
+    } else {
+      fee = useSlip ? +(Math.min(1.5, qty * 0.005)).toFixed(2) : 0;
+      slippagePerUnit = useSlip ? +(refPrice * 0.0004).toFixed(3) : 0;
+    }
+    const execPrice = Math.max(0.01, +(refPrice + (side === 'buy' ? slippagePerUnit : -slippagePerUnit)).toFixed(2));
+    return { fee, slippagePerUnit, execPrice };
+  }
+
+  function executeFill(order, rawPrice, reason = 'market') {
+    const mult = order.kind === 'option' ? 100 : 1;
+    const { fee, slippagePerUnit, execPrice } = calcFeeAndSlippage(order.kind, order.qty, rawPrice, order.side);
+    const key = order.kind === 'stock'
+      ? order.symbol
+      : makeOptionKey(order.symbol, order.option.type, order.option.days, order.option.strike);
+
+    const signedQty = order.side === 'buy' ? order.qty : -order.qty;
+    const notional = execPrice * order.qty * mult;
+
+    // Buying power check for opening buys
+    const existing = state.positions.find(p => p.key === key);
+    if (order.side === 'buy' && (!existing || existing.qty >= 0)) {
+      if (state.cash < notional + fee) {
+        return { ok: false, error: 'אין מספיק כוח קנייה לביצוע הפקודה.' };
+      }
+    }
+
+    // Apply cash flow
+    state.cash += order.side === 'buy' ? -(notional + fee) : (notional - fee);
+    state.totalFees += fee;
+
+    let realizedPnl = 0;
+    if (!existing) {
+      state.positions.push({
+        id: nextId('POS'),
+        key,
+        kind: order.kind,
+        symbol: order.symbol,
+        qty: signedQty,
+        avgPrice: execPrice,
+        sl: order.sl || null,
+        tp: order.tp || null,
+        option: order.option ? { ...order.option } : undefined
+      });
+    } else {
+      const sameDir = (existing.qty > 0 && signedQty > 0) || (existing.qty < 0 && signedQty < 0);
+      if (sameDir) {
+        const totalAbs = Math.abs(existing.qty) + Math.abs(signedQty);
+        existing.avgPrice = +(((Math.abs(existing.qty) * existing.avgPrice) + (Math.abs(signedQty) * execPrice)) / totalAbs).toFixed(2);
+        existing.qty += signedQty;
+        if (order.sl) existing.sl = order.sl;
+        if (order.tp) existing.tp = order.tp;
+      } else {
+        const closingQty = Math.min(Math.abs(existing.qty), Math.abs(signedQty));
+        const dir = existing.qty > 0 ? 1 : -1;
+        realizedPnl = +((execPrice - existing.avgPrice) * closingQty * mult * dir - fee).toFixed(2);
+        state.realizedPnl += realizedPnl;
+        const remainder = existing.qty + signedQty;
+        if (remainder === 0) {
+          state.positions = state.positions.filter(p => p.key !== key);
+        } else {
+          if ((remainder > 0 && existing.qty < 0) || (remainder < 0 && existing.qty > 0)) {
+            existing.avgPrice = execPrice;
+          }
+          existing.qty = remainder;
+        }
+      }
+    }
+
+    const trade = {
+      id: nextId('TRD'),
+      time: state.simTime,
+      kind: order.kind,
+      symbol: order.symbol,
+      side: order.side,
+      qty: order.qty,
+      price: execPrice,
+      fee,
+      slippage: +(slippagePerUnit * order.qty * mult).toFixed(2),
+      realizedPnl: realizedPnl !== 0 ? realizedPnl : null,
+      reason,
+      option: order.option ? { ...order.option } : undefined
+    };
+    state.trades.unshift(trade);
+    if (state.trades.length > 150) state.trades.pop();
+
+    recordEquityPoint();
+    saveAccount();
+    logEvent('ORDER_FILLED', {
+      id: trade.id, kind: trade.kind, symbol: trade.symbol, side: trade.side,
+      qty: trade.qty, price: trade.price, fee: trade.fee, realizedPnl: trade.realizedPnl
+    });
+    const label = order.kind === 'option'
+      ? `${order.symbol} ${order.option.strike}${order.option.type === 'call' ? 'C' : 'P'}`
+      : order.symbol;
+    const actionHeb = order.side === 'buy' ? 'קנייה' : 'מכירה';
+    showToast(`${actionHeb} בוצעה: ${order.qty} × ${label} @ ${fmtUSD(execPrice)}`, order.side === 'buy' ? 'success' : 'error');
+    return { ok: true, trade };
+  }
+
+  function placeOrder(req) {
+    const qty = Math.floor(Number(req.qty));
+    if (!Number.isFinite(qty) || qty <= 0) return { ok: false, error: 'יש להזין כמות חיובית.' };
+    const asset = state.assets[req.symbol];
+    if (!asset) return { ok: false, error: 'סימול לא נמצא.' };
+
+    let refPrice = asset.price;
+    if (req.kind === 'option') {
+      const q = getOptionQuote(req.symbol, req.option.type, req.option.days, req.option.strike);
+      if (!q) return { ok: false, error: 'לא ניתן לתמחר אופציה זו.' };
+      refPrice = req.side === 'buy' ? q.ask : q.bid;
+    }
+
+    if (req.orderType === 'market') {
+      return executeFill(req, refPrice, 'market');
+    }
+
+    const triggerPrice = Number(req.price);
+    if (!Number.isFinite(triggerPrice) || triggerPrice <= 0) {
+      return { ok: false, error: 'יש להזין מחיר טריגר תקין.' };
+    }
+
+    // Immediate fill check if limit is marketable
+    const mult = req.kind === 'option' ? 100 : 1;
+    if (req.side === 'buy' && state.cash < triggerPrice * qty * mult) {
+      return { ok: false, error: 'כוח קנייה אינו מספיק לפקודת Limit זו.' };
+    }
+
+    const ord = {
+      id: nextId('ORD'),
+      kind: req.kind,
+      symbol: req.symbol,
+      side: req.side,
+      orderType: req.orderType,
+      qty,
+      price: +triggerPrice.toFixed(2),
+      sl: req.sl || null,
+      tp: req.tp || null,
+      option: req.option ? { ...req.option } : undefined,
+      createdAt: state.simTime
+    };
+    state.orders.unshift(ord);
+    saveAccount();
+    logEvent('ORDER_PLACED', ord);
+    showToast(`פקודת ${ord.orderType.toUpperCase()} נוספה: ${ord.symbol} @ ${fmtUSD(ord.price)}`, 'primary');
+    return { ok: true, order: ord };
+  }
+
+  function checkPendingOrdersAndSLTP() {
+    // Pending Limit / Stop Orders
+    const remaining = [];
+    for (const ord of state.orders) {
+      const cur = ord.kind === 'stock'
+        ? state.assets[ord.symbol].price
+        : getOptionQuote(ord.symbol, ord.option.type, ord.option.days, ord.option.strike).mid;
+      let hit = false;
+      if (ord.orderType === 'limit') {
+        hit = (ord.side === 'buy' && cur <= ord.price) || (ord.side === 'sell' && cur >= ord.price);
+      } else if (ord.orderType === 'stop') {
+        hit = (ord.side === 'buy' && cur >= ord.price) || (ord.side === 'sell' && cur <= ord.price);
+      }
+      if (hit) {
+        executeFill(ord, ord.price, ord.orderType);
+      } else {
+        remaining.push(ord);
+      }
+    }
+    state.orders = remaining;
+
+    // Position SL / TP triggers (stocks)
+    for (const pos of [...state.positions]) {
+      if (pos.kind !== 'stock' || (!pos.sl && !pos.tp)) continue;
+      const cur = state.assets[pos.symbol].price;
+      const isLong = pos.qty > 0;
+      const hitSL = pos.sl && (isLong ? cur <= pos.sl : cur >= pos.sl);
+      const hitTP = pos.tp && (isLong ? cur >= pos.tp : cur <= pos.tp);
+      if (hitSL || hitTP) {
+        executeFill({
+          kind: 'stock', symbol: pos.symbol,
+          side: isLong ? 'sell' : 'buy',
+          qty: Math.abs(pos.qty), orderType: 'market'
+        }, cur, hitSL ? 'stop_loss' : 'take_profit');
+      }
+    }
+  }
+
+  // =========================================================
+  // 5. PUBLIC BOT-READY API (window.DemoExchange)
+  // =========================================================
+  window.DemoExchange = {
+    version: '1.1.0-dual',
+    getEnv: () => state.env,
+    setEnv: (env) => switchEnv(env),
+    cloneLiveToSandbox: () => cloneLiveToSandbox(),
+    runSanityCheck: () => runSanityCheck(),
+    getSymbols: () => Object.keys(state.assets),
+    getQuote: (symbol) => {
+      const a = state.assets[symbol];
+      if (!a) return null;
+      return {
+        symbol: a.symbol, price: a.price, open: a.dayOpen,
+        high: a.dayHigh, low: a.dayLow, volume: a.dayVol, iv: a.iv,
+        timestamp: state.simTime
+      };
+    },
+    getCandles: (symbol, tf = '5m', limit = 100) => {
+      const arr = state.assets[symbol]?.candlesByTf[tf];
+      return arr ? arr.slice(-limit).map(c => ({ ...c })) : [];
+    },
+    getOptionsChain: (symbol, days = 30) => {
+      if (!state.assets[symbol]) return null;
+      const { atm, strikes } = getOptionStrikes(symbol);
+      return {
+        symbol, days, atm,
+        calls: strikes.map(k => getOptionQuote(symbol, 'call', days, k)),
+        puts: strikes.map(k => getOptionQuote(symbol, 'put', days, k))
+      };
+    },
+    placeOrder: (req) => {
+      const prevEnv = state.env;
+      const targetEnv = (req.env === 'live' || req.env === 'sandbox') ? req.env : state.env;
+      state.env = targetEnv;
+      const res = placeOrder(req);
+      state.env = prevEnv;
+      renderAll();
+      return res;
+    },
+    cancelOrder: (orderId) => {
+      state.orders = state.orders.filter(o => o.id !== orderId);
+      saveAccount();
+      logEvent('ORDER_CANCELLED', { id: orderId });
+      renderAll();
+    },
+    closePosition: (key) => {
+      const pos = state.positions.find(p => p.key === key);
+      if (!pos) return { ok: false, error: 'Position not found' };
+      const res = executeFill({
+        kind: pos.kind, symbol: pos.symbol,
+        side: pos.qty > 0 ? 'sell' : 'buy',
+        qty: Math.abs(pos.qty), orderType: 'market',
+        option: pos.option
+      }, getPositionMarkPrice(pos), 'close');
+      renderAll();
+      return res;
+    },
+    getPortfolio: (targetEnv) => {
+      const prevEnv = state.env;
+      if (targetEnv === 'live' || targetEnv === 'sandbox') state.env = targetEnv;
+      const out = {
+        env: state.env,
+        ...getPortfolioMetrics(),
+        positions: state.positions.map(p => ({ ...p, mark: getPositionMarkPrice(p) })),
+        openOrders: state.orders.map(o => ({ ...o }))
+      };
+      state.env = prevEnv;
+      return out;
+    },
+    subscribe: (fn) => {
+      state.listeners.add(fn);
+      return () => state.listeners.delete(fn);
+    }
+  };
+
+  // =========================================================
+  // 6. MARKET SIMULATION TICK
+  // =========================================================
+  function stepMarket(forceNewCandle = false) {
+    const reg = REGIME_PARAMS[state.regime] || REGIME_PARAMS.normal;
+    state.simTime += 1000;
+
+    UNIVERSE_DEF.forEach(def => {
+      const a = state.assets[def.symbol];
+      a.prevPrice = a.price;
+      const dtVol = a.vol * 0.22 * reg.volMult;
+      const pctMove = reg.drift + dtVol * randNorm();
+      const nextPrice = Math.max(2, +(a.price * (1 + pctMove)).toFixed(2));
+      a.price = nextPrice;
+      a.flash = nextPrice > a.prevPrice ? 1 : nextPrice < a.prevPrice ? -1 : 0;
+      a.dayHigh = Math.max(a.dayHigh, nextPrice);
+      a.dayLow = Math.min(a.dayLow, nextPrice);
+      const tickVol = Math.round((120 + Math.random() * 900) * (1 + Math.abs(pctMove) * 150));
+      a.dayVol += tickVol;
+      a.tickCount += 1;
+
+      // Update tape
+      a.tape.unshift({
+        price: nextPrice,
+        qty: Math.round(5 + Math.random() * 380),
+        time: formatTime(state.simTime),
+        up: nextPrice >= a.prevPrice
+      });
+      if (a.tape.length > 16) a.tape.pop();
+
+      // Update candles across all timeframes
+      Object.entries(a.candlesByTf).forEach(([tf, list]) => {
+        const last = list[list.length - 1];
+        const roll = forceNewCandle || (tf === '1m' && a.tickCount % 4 === 0) || (tf === '5m' && a.tickCount % 8 === 0) || (tf === '15m' && a.tickCount % 16 === 0);
+        if (roll) {
+          list.push({
+            t: last.t + TF_MS[tf],
+            o: last.c,
+            h: Math.max(last.c, nextPrice),
+            l: Math.min(last.c, nextPrice),
+            c: nextPrice,
+            v: tickVol * 12
+          });
+          if (list.length > 220) list.shift();
+        } else {
+          last.c = nextPrice;
+          last.h = Math.max(last.h, nextPrice);
+          last.l = Math.min(last.l, nextPrice);
+          last.v += tickVol * 8;
+        }
+      });
+    });
+
+    checkPendingOrdersAndSLTP();
+    recordEquityPoint();
+    renderLiveTick();
+  }
+
+  // =========================================================
+  // 7. INTERACTIVE CANDLESTICK CHART ENGINE (Canvas)
+  // =========================================================
+  const chartView = {
+    count: 68,       // visible candles
+    offset: 0,       // how many candles from the right edge
+    hoverX: null,
+    hoverY: null,
+    dragging: false,
+    dragStartX: 0,
+    dragStartOffset: 0
+  };
+
+  function setupCanvasDPR(canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(10, Math.floor(rect.width));
+    const h = Math.max(10, Math.floor(rect.height));
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawMainChart() {
+    const canvas = document.getElementById('mainChartCanvas');
+    if (!canvas || state.view !== 'terminal') return;
+    const { ctx, w, h } = setupCanvasDPR(canvas);
+    const C = getThemeColors();
+    const asset = state.assets[state.selectedSymbol];
+    const all = asset.candlesByTf[state.tf];
+    const closes = all.map(c => c.c);
+
+    // Precompute indicators over full history so values are accurate at left edge
+    const ema9 = state.indicators.ema9 ? calcEMA(closes, 9) : null;
+    const ema21 = state.indicators.ema21 ? calcEMA(closes, 21) : null;
+    const bb = state.indicators.bb ? calcBollinger(closes, 20, 2) : null;
+    const rsi = state.indicators.rsi ? calcRSI(closes, 14) : null;
+
+    // Slice visible range
+    const visCount = clamp(chartView.count, 18, all.length);
+    const maxOffset = Math.max(0, all.length - visCount);
+    chartView.offset = clamp(chartView.offset, 0, maxOffset);
+    const endIdx = all.length - chartView.offset;
+    const startIdx = Math.max(0, endIdx - visCount);
+    const slice = all.slice(startIdx, endIdx);
+
+    // Layout dimensions
+    const padTop = 14;
+    const padRight = 68;
+    const padLeft = 10;
+    const padBottom = 24;
+    const plotW = w - padLeft - padRight;
+    const totalPlotH = h - padTop - padBottom;
+    const showRSI = state.indicators.rsi;
+    const showVol = state.indicators.vol;
+    const rsiH = showRSI ? Math.round(totalPlotH * 0.22) : 0;
+    const gapRSI = showRSI ? 10 : 0;
+    const priceAreaH = totalPlotH - rsiH - gapRSI;
+    const volH = showVol ? Math.round(priceAreaH * 0.19) : 0;
+    const candleAreaH = priceAreaH - volH;
+
+    // Clear
+    ctx.clearRect(0, 0, w, h);
+
+    // Compute min/max price in visible window (+ BB + open orders/positions near price)
+    let minP = Infinity, maxP = -Infinity, maxV = 1;
+    slice.forEach((c, idx) => {
+      const gi = startIdx + idx;
+      if (c.l < minP) minP = c.l;
+      if (c.h > maxP) maxP = c.h;
+      if (c.v > maxV) maxV = c.v;
+      if (bb && bb.upper[gi] !== null) {
+        maxP = Math.max(maxP, bb.upper[gi]);
+        minP = Math.min(minP, bb.lower[gi]);
+      }
+    });
+    const rangePad = (maxP - minP || 1) * 0.08;
+    minP -= rangePad;
+    maxP += rangePad;
+
+    const priceToY = (p) => padTop + ((maxP - p) / (maxP - minP)) * candleAreaH;
+    const yToPrice = (y) => maxP - ((y - padTop) / candleAreaH) * (maxP - minP);
+    const stepX = plotW / Math.max(1, slice.length);
+    const xFor = (idx) => padLeft + idx * stepX + stepX / 2;
+
+    // Subtle horizontal grid + Y-axis labels
+    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const gridSteps = 5;
+    for (let i = 0; i <= gridSteps; i++) {
+      const p = minP + ((maxP - minP) * i) / gridSteps;
+      const y = priceToY(p);
+      ctx.strokeStyle = C.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padLeft, y);
+      ctx.lineTo(w - padRight, y);
+      ctx.stroke();
+      ctx.fillStyle = C.muted;
+      ctx.fillText(p.toFixed(2), w - padRight + 6, y);
+    }
+
+    // X-axis time labels
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const labelEvery = Math.max(1, Math.floor(slice.length / 6));
+    slice.forEach((c, idx) => {
+      if (idx % labelEvery === 0) {
+        const x = xFor(idx);
+        ctx.fillStyle = C.muted;
+        ctx.fillText(formatShortTime(c.t, state.tf), x, h - padBottom + 6);
+      }
+    });
+
+    // Volume Bars
+    if (showVol) {
+      const volBaseY = padTop + priceAreaH;
+      slice.forEach((c, idx) => {
+        const x = xFor(idx);
+        const barW = Math.max(2, stepX * 0.65);
+        const bh = Math.max(2, (c.v / maxV) * volH * 0.9);
+        ctx.fillStyle = c.c >= c.o ? C.success : C.error;
+        ctx.globalAlpha = 0.28;
+        ctx.fillRect(x - barW / 2, volBaseY - bh, barW, bh);
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    // Bollinger Bands Fill
+    if (bb) {
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < slice.length; i++) {
+        const val = bb.upper[startIdx + i];
+        if (val === null) continue;
+        const x = xFor(i), y = priceToY(val);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+      for (let i = slice.length - 1; i >= 0; i--) {
+        const val = bb.lower[startIdx + i];
+        if (val === null) continue;
+        ctx.lineTo(xFor(i), priceToY(val));
+      }
+      ctx.closePath();
+      ctx.fillStyle = C.primary;
+      ctx.globalAlpha = 0.08;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      const drawSeries = (arr, color, lw = 1.2) => {
+        ctx.beginPath();
+        let st = false;
+        for (let i = 0; i < slice.length; i++) {
+          const val = arr[startIdx + i];
+          if (val === null) continue;
+          const x = xFor(i), y = priceToY(val);
+          if (!st) { ctx.moveTo(x, y); st = true; } else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      };
+      drawSeries(bb.upper, C.muted, 1);
+      drawSeries(bb.lower, C.muted, 1);
+      drawSeries(bb.mid, C.chart3, 1.1);
+    }
+
+    // Price series (Candles / Line / Area)
+    if (state.chartType === 'candles') {
+      const bodyW = Math.max(2, Math.min(18, stepX * 0.66));
+      slice.forEach((c, idx) => {
+        const x = xFor(idx);
+        const up = c.c >= c.o;
+        const col = up ? C.success : C.error;
+        const yHigh = priceToY(c.h);
+        const yLow = priceToY(c.l);
+        const yOpen = priceToY(c.o);
+        const yClose = priceToY(c.c);
+        const top = Math.min(yOpen, yClose);
+        const bot = Math.max(yOpen, yClose);
+
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(x, yHigh);
+        ctx.lineTo(x, yLow);
+        ctx.stroke();
+
+        ctx.fillStyle = col;
+        ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1.5, bot - top));
+      });
+    } else {
+      ctx.beginPath();
+      slice.forEach((c, idx) => {
+        const x = xFor(idx), y = priceToY(c.c);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = C.primary;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (state.chartType === 'area') {
+        ctx.lineTo(xFor(slice.length - 1), padTop + candleAreaH);
+        ctx.lineTo(xFor(0), padTop + candleAreaH);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, padTop, 0, padTop + candleAreaH);
+        grad.addColorStop(0, C.primary);
+        grad.addColorStop(1, 'transparent');
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // EMA overlays
+    const drawOverlay = (arr, color) => {
+      if (!arr) return;
+      ctx.beginPath();
+      let st = false;
+      for (let i = 0; i < slice.length; i++) {
+        const val = arr[startIdx + i];
+        if (val === null) continue;
+        const x = xFor(i), y = priceToY(val);
+        if (!st) { ctx.moveTo(x, y); st = true; } else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    };
+    drawOverlay(ema9, C.chart2);
+    drawOverlay(ema21, C.chart1);
+
+    // Draw Position Entry / SL / TP & Pending Orders lines
+    const drawHLineTag = (price, color, label, dashed = true) => {
+      if (price < minP || price > maxP) return;
+      const y = priceToY(price);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.25;
+      if (dashed) ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padLeft, y);
+      ctx.lineTo(w - padRight, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const tw = ctx.measureText(label).width + 10;
+      ctx.fillStyle = color;
+      ctx.fillRect(padLeft + 4, y - 9, tw, 18);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, padLeft + 9, y);
+      ctx.restore();
+    };
+
+    const symPos = state.positions.filter(p => p.kind === 'stock' && p.symbol === state.selectedSymbol);
+    symPos.forEach(p => {
+      const upnl = (asset.price - p.avgPrice) * p.qty;
+      const tag = `${p.qty > 0 ? 'LONG' : 'SHORT'} ${Math.abs(p.qty)} (${upnl >= 0 ? '+' : ''}${upnl.toFixed(0)}$)`;
+      drawHLineTag(p.avgPrice, p.qty > 0 ? C.success : C.error, tag, true);
+      if (p.sl) drawHLineTag(p.sl, C.error, `SL ${p.sl.toFixed(2)}`, true);
+      if (p.tp) drawHLineTag(p.tp, C.success, `TP ${p.tp.toFixed(2)}`, true);
+    });
+    state.orders.filter(o => o.kind === 'stock' && o.symbol === state.selectedSymbol).forEach(o => {
+      drawHLineTag(o.price, C.warning, `${o.orderType.toUpperCase()} ${o.side.toUpperCase()} ${o.qty}`, true);
+    });
+
+    // Live Price Dashed Line + Axis Pill
+    const lastPrice = asset.price;
+    const isUp = lastPrice >= asset.dayOpen;
+    const lpColor = isUp ? C.success : C.error;
+    const yLP = clamp(priceToY(lastPrice), padTop, padTop + candleAreaH);
+    ctx.save();
+    ctx.strokeStyle = lpColor;
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padLeft, yLP);
+    ctx.lineTo(w - padRight, yLP);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = lpColor;
+    ctx.fillRect(w - padRight, yLP - 10, padRight - 2, 20);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(lastPrice.toFixed(2), w - padRight + 5, yLP);
+    ctx.restore();
+
+    // RSI Sub-pane
+    if (showRSI && rsi) {
+      const rTop = padTop + priceAreaH + gapRSI;
+      const rBot = rTop + rsiH;
+      ctx.strokeStyle = C.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padLeft, rTop);
+      ctx.lineTo(w - padRight, rTop);
+      ctx.stroke();
+
+      const rToY = (v) => rBot - (v / 100) * rsiH;
+      [30, 70].forEach(lvl => {
+        ctx.save();
+        ctx.strokeStyle = C.border;
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, rToY(lvl));
+        ctx.lineTo(w - padRight, rToY(lvl));
+        ctx.stroke();
+        ctx.restore();
+      });
+      ctx.fillStyle = C.muted;
+      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('RSI 14', padLeft + 4, rTop + 10);
+      ctx.fillText('70', w - padRight + 6, rToY(70));
+      ctx.fillText('30', w - padRight + 6, rToY(30));
+
+      ctx.beginPath();
+      let st = false;
+      for (let i = 0; i < slice.length; i++) {
+        const val = rsi[startIdx + i];
+        if (val === null) continue;
+        const x = xFor(i), y = rToY(val);
+        if (!st) { ctx.moveTo(x, y); st = true; } else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = C.chart2;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Crosshair & Floating Readout
+    const readoutEl = document.getElementById('crosshairReadout');
+    if (chartView.hoverX !== null && chartView.hoverX >= padLeft && chartView.hoverX <= w - padRight && chartView.hoverY !== null) {
+      const idx = clamp(Math.floor((chartView.hoverX - padLeft) / stepX), 0, slice.length - 1);
+      const gi = startIdx + idx;
+      const c = slice[idx];
+      const cx = xFor(idx);
+      const cy = clamp(chartView.hoverY, padTop, padTop + candleAreaH);
+
+      ctx.save();
+      ctx.strokeStyle = C.muted;
+      ctx.globalAlpha = 0.6;
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx, padTop);
+      ctx.lineTo(cx, h - padBottom);
+      ctx.moveTo(padLeft, cy);
+      ctx.lineTo(w - padRight, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
+      // Price pill on Y-axis
+      const hp = yToPrice(cy);
+      ctx.fillStyle = C.content;
+      ctx.strokeStyle = C.border;
+      ctx.fillRect(w - padRight, cy - 10, padRight - 2, 20);
+      ctx.strokeRect(w - padRight, cy - 10, padRight - 2, 20);
+      ctx.fillStyle = C.fg;
+      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hp.toFixed(2), w - padRight + 5, cy);
+      ctx.restore();
+
+      const parts = [
+        `<span>${formatShortTime(c.t, state.tf)}</span>`,
+        `<span>O <b style="color:${C.fg}">${c.o.toFixed(2)}</b></span>`,
+        `<span>H <b style="color:${C.success}">${c.h.toFixed(2)}</b></span>`,
+        `<span>L <b style="color:${C.error}">${c.l.toFixed(2)}</b></span>`,
+        `<span>C <b style="color:${c.c >= c.o ? C.success : C.error}">${c.c.toFixed(2)}</b></span>`,
+        `<span>V <b style="color:${C.fg}">${fmtCompact(c.v)}</b></span>`
+      ];
+      if (ema9 && ema9[gi] !== null) parts.push(`<span style="color:${C.chart2}">EMA9 ${ema9[gi].toFixed(2)}</span>`);
+      if (ema21 && ema21[gi] !== null) parts.push(`<span style="color:${C.chart1}">EMA21 ${ema21[gi].toFixed(2)}</span>`);
+      if (rsi && rsi[gi] !== null) parts.push(`<span style="color:${C.warning}">RSI ${rsi[gi].toFixed(1)}</span>`);
+      readoutEl.innerHTML = parts.join('');
+    } else {
+      const last = slice[slice.length - 1];
+      readoutEl.innerHTML = `<span>${state.selectedSymbol} · ${state.tf}</span><span>O ${last.o.toFixed(2)}</span><span>H ${last.h.toFixed(2)}</span><span>L ${last.l.toFixed(2)}</span><span>C ${last.c.toFixed(2)}</span><span class="hidden sm:inline">• גלגל לזום • גרור להזזה</span>`;
+    }
+  }
+
+  // Payoff Diagram Canvas (Options Chain)
+  function drawPayoffChart() {
+    const canvas = document.getElementById('payoffCanvas');
+    if (!canvas || state.view !== 'options') return;
+    const { ctx, w, h } = setupCanvasDPR(canvas);
+    const C = getThemeColors();
+    const sel = state.payoffSelection;
+    const q = getOptionQuote(sel.symbol, sel.type, sel.days, sel.strike);
+    if (!q) return;
+
+    const premium = sel.side === 'buy' ? q.ask : q.bid;
+    const mult = 100;
+    const minS = Math.max(1, q.spot * 0.72);
+    const maxS = q.spot * 1.28;
+    const steps = 80;
+    const ptsExp = [];
+    const ptsNow = [];
+    let minY = Infinity, maxY = -Infinity;
+
+    for (let i = 0; i <= steps; i++) {
+      const s = minS + ((maxS - minS) * i) / steps;
+      const intrinsic = sel.type === 'call' ? Math.max(0, s - sel.strike) : Math.max(0, sel.strike - s);
+      const expPnl = (sel.side === 'buy' ? (intrinsic - premium) : (premium - intrinsic)) * mult;
+      const bsNow = blackScholes(s, sel.strike, Math.max(sel.days, 1) / 365, RISK_FREE_RATE, q.iv, sel.type).price;
+      const nowPnl = (sel.side === 'buy' ? (bsNow - premium) : (premium - bsNow)) * mult;
+      ptsExp.push({ s, y: expPnl });
+      ptsNow.push({ s, y: nowPnl });
+      minY = Math.min(minY, expPnl, nowPnl);
+      maxY = Math.max(maxY, expPnl, nowPnl);
+    }
+    const padY = Math.max(80, (maxY - minY) * 0.14);
+    minY -= padY; maxY += padY;
+
+    const pL = 56, pR = 14, pT = 14, pB = 26;
+    const pw = w - pL - pR, ph = h - pT - pB;
+    const sx = (s) => pL + ((s - minS) / (maxS - minS)) * pw;
+    const sy = (y) => pT + ((maxY - y) / (maxY - minY)) * ph;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Zero line
+    const y0 = sy(0);
+    ctx.strokeStyle = C.border;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pL, y0);
+    ctx.lineTo(w - pR, y0);
+    ctx.stroke();
+
+    // Spot line
+    const xs = sx(q.spot);
+    ctx.save();
+    ctx.strokeStyle = C.muted;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(xs, pT);
+    ctx.lineTo(xs, h - pB);
+    ctx.stroke();
+    ctx.restore();
+
+    // Expiration curve fill (green above 0, red below 0)
+    ctx.beginPath();
+    ptsExp.forEach((pt, i) => {
+      if (i === 0) ctx.moveTo(sx(pt.s), sy(pt.y)); else ctx.lineTo(sx(pt.s), sy(pt.y));
+    });
+    ctx.strokeStyle = C.primary;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // T+0 Theoretical curve
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ptsNow.forEach((pt, i) => {
+      if (i === 0) ctx.moveTo(sx(pt.s), sy(pt.y)); else ctx.lineTo(sx(pt.s), sy(pt.y));
+    });
+    ctx.strokeStyle = C.warning;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+
+    // Axis labels
+    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = C.muted;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    [minY, 0, maxY].forEach(val => {
+      ctx.fillText(`${val >= 0 ? '+' : ''}${Math.round(val)}`, pL - 6, sy(val));
+    });
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    [minS, q.spot, maxS].forEach(val => {
+      ctx.fillText(`$${val.toFixed(0)}`, sx(val), h - pB + 6);
+    });
+
+    // Update payoff summary text
+    const title = `${sel.side.toUpperCase()} ${sel.symbol} ${sel.strike} ${sel.type.toUpperCase()} · ${sel.days}D @ ${fmtUSD(premium)}`;
+    document.getElementById('payoffTitle').textContent = title;
+    const be = sel.type === 'call' ? sel.strike + premium : sel.strike - premium;
+    document.getElementById('payoffBE').textContent = fmtUSD(be);
+    if (sel.side === 'buy') {
+      document.getElementById('payoffMaxLoss').textContent = fmtUSD(-premium * mult, 0);
+      document.getElementById('payoffMaxProfit').textContent = sel.type === 'call' ? '∞' : fmtUSD((sel.strike - premium) * mult, 0);
+    } else {
+      document.getElementById('payoffMaxProfit').textContent = fmtUSD(premium * mult, 0);
+      document.getElementById('payoffMaxLoss').textContent = sel.type === 'call' ? '∞' : fmtUSD(-(sel.strike - premium) * mult, 0);
+    }
+    const sign = sel.side === 'buy' ? 1 : -1;
+    document.getElementById('payoffDelta').textContent = (q.delta * sign).toFixed(3);
+    document.getElementById('payoffGamma').textContent = (q.gamma * sign).toFixed(3);
+    document.getElementById('payoffTheta').textContent = (q.theta * sign).toFixed(3);
+    document.getElementById('payoffVega').textContent = (q.vega * sign).toFixed(3);
+  }
+
+  // Equity Curve Canvas (Portfolio)
+  function drawEquityChart() {
+    const canvas = document.getElementById('equityCanvas');
+    if (!canvas || state.view !== 'portfolio') return;
+    const { ctx, w, h } = setupCanvasDPR(canvas);
+    const C = getThemeColors();
+    const pts = state.equityCurve.length >= 2 ? state.equityCurve : [
+      { t: state.simTime - 60000, eq: INITIAL_CASH },
+      { t: state.simTime, eq: getPortfolioMetrics().equity }
+    ];
+    let minE = Math.min(...pts.map(p => p.eq), INITIAL_CASH);
+    let maxE = Math.max(...pts.map(p => p.eq), INITIAL_CASH);
+    const pad = Math.max(150, (maxE - minE) * 0.2);
+    minE -= pad; maxE += pad;
+
+    const pL = 68, pR = 16, pT = 16, pB = 24;
+    const pw = w - pL - pR, ph = h - pT - pB;
+    const xOf = (i) => pL + (i / Math.max(1, pts.length - 1)) * pw;
+    const yOf = (v) => pT + ((maxE - v) / (maxE - minE)) * ph;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Baseline 100k
+    ctx.save();
+    ctx.strokeStyle = C.border;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pL, yOf(INITIAL_CASH));
+    ctx.lineTo(w - pR, yOf(INITIAL_CASH));
+    ctx.stroke();
+    ctx.restore();
+
+    const lastEq = pts[pts.length - 1].eq;
+    const lineCol = lastEq >= INITIAL_CASH ? C.success : C.error;
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(xOf(i), yOf(p.eq)); else ctx.lineTo(xOf(i), yOf(p.eq));
+    });
+    ctx.strokeStyle = lineCol;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Soft area fill
+    ctx.lineTo(xOf(pts.length - 1), h - pB);
+    ctx.lineTo(xOf(0), h - pB);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, pT, 0, h - pB);
+    grad.addColorStop(0, lineCol);
+    grad.addColorStop(1, 'transparent');
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = C.muted;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    [minE, INITIAL_CASH, maxE].forEach(v => {
+      ctx.fillText(`$${Math.round(v).toLocaleString()}`, pL - 8, yOf(v));
+    });
+  }
+
+  // Mini Sparkline SVG for Watchlist
+  function makeSparkSVG(candles, isUp) {
+    const sub = candles.slice(-22).map(c => c.c);
+    const min = Math.min(...sub), max = Math.max(...sub);
+    const range = max - min || 1;
+    const w = 54, h = 22;
+    const pts = sub.map((v, i) => `${((i / (sub.length - 1)) * w).toFixed(1)},${(h - 2 - ((v - min) / range) * (h - 4)).toFixed(1)}`).join(' ');
+    const stroke = isUp ? 'var(--success)' : 'var(--error)';
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="${stroke}" stroke-width="1.6" points="${pts}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  // =========================================================
+  // 8. RENDER FUNCTIONS
+  // =========================================================
+  function renderHeader() {
+    const m = getPortfolioMetrics();
+    document.getElementById('simClock').textContent = formatTime(state.simTime);
+    document.getElementById('hdrEquity').textContent = fmtUSD(m.equity);
+    document.getElementById('hdrCash').textContent = fmtUSD(m.cash);
+    document.getElementById('hdrEquityMob').textContent = fmtUSD(m.equity);
+    document.getElementById('hdrCashMob').textContent = fmtUSD(m.cash);
+
+    const pnlColor = m.totalPnl >= 0 ? 'var(--success)' : 'var(--error)';
+    const pnlEl = document.getElementById('hdrPnl');
+    pnlEl.textContent = `${fmtSignedUSD(m.totalPnl)} (${fmtPct(m.returnPct)})`;
+    pnlEl.style.color = pnlColor;
+    const pnlMob = document.getElementById('hdrPnlMob');
+    pnlMob.textContent = fmtSignedUSD(m.totalPnl);
+    pnlMob.style.color = pnlColor;
+
+    document.getElementById('statusDot').style.backgroundColor = state.running ? 'var(--success)' : 'var(--warning)';
+    document.getElementById('statusText').textContent = state.running ? 'סימולציה פעילה' : 'מושהה';
+    document.getElementById('playIcon').textContent = state.running ? '⏸' : '▶';
+    document.getElementById('playLabel').textContent = state.running ? 'השהה' : 'הפעל';
+  }
+
+  function renderWatchlist() {
+    const q = state.watchQuery.trim().toLowerCase();
+    const list = Object.values(state.assets).filter(a => {
+      if (state.watchFilter !== 'all' && a.kind !== state.watchFilter) return false;
+      if (q && !a.symbol.toLowerCase().includes(q) && !a.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    document.getElementById('watchCount').textContent = list.length;
+    const html = list.map(a => {
+      const chg = a.price - a.dayOpen;
+      const pct = (chg / a.dayOpen) * 100;
+      const isUp = chg >= 0;
+      const sel = a.symbol === state.selectedSymbol ? 'row-selected' : '';
+      const flash = a.flash > 0 ? 'flash-up' : a.flash < 0 ? 'flash-down' : '';
+      return `
+        <button data-sym="${a.symbol}" class="watch-row w-full px-2.5 py-2 flex items-center justify-between gap-2 text-right transition-colors row-hover cursor-pointer ${sel} ${flash}">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="font-mono font-bold text-xs ltr">${a.symbol}</span>
+              <span class="text-xs text-[var(--muted-foreground)]">${a.kind === 'etf' ? 'ETF' : ''}</span>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)] truncate max-w-[90px]">${a.sector}</div>
+          </div>
+          <div class="hidden sm:block shrink-0">${makeSparkSVG(a.candlesByTf['5m'], isUp)}</div>
+          <div class="text-left font-mono tabular ltr shrink-0">
+            <div class="text-xs font-bold">${a.price.toFixed(2)}</div>
+            <div class="text-xs font-semibold px-1.5 py-0.5 rounded inline-block ${isUp ? 'pill-up' : 'pill-down'}">${fmtPct(pct)}</div>
+          </div>
+        </button>`;
+    }).join('');
+    document.getElementById('watchlistBody').innerHTML = html || `<div class="p-4 text-xs text-center text-[var(--muted-foreground)]">לא נמצאו סימולים</div>`;
+    document.querySelectorAll('.watch-row').forEach(btn => {
+      btn.addEventListener('click', () => selectSymbol(btn.dataset.sym));
+    });
+  }
+
+  function renderSymbolHeader() {
+    const a = state.assets[state.selectedSymbol];
+    const chg = a.price - a.dayOpen;
+    const pct = (chg / a.dayOpen) * 100;
+    const isUp = chg >= 0;
+    document.getElementById('chartSymbol').textContent = a.symbol;
+    document.getElementById('chartTypeBadge').textContent = a.kind === 'etf' ? 'ETF' : 'מניה';
+    document.getElementById('chartSector').textContent = a.sector;
+    document.getElementById('chartName').textContent = a.name;
+    document.getElementById('chartPrice').textContent = fmtUSD(a.price);
+    const chEl = document.getElementById('chartChange');
+    chEl.textContent = `${chg >= 0 ? '+' : ''}${chg.toFixed(2)} (${fmtPct(pct)})`;
+    chEl.style.color = isUp ? 'var(--success)' : 'var(--error)';
+    document.getElementById('statOpen').textContent = fmtUSD(a.dayOpen);
+    document.getElementById('statHigh').textContent = fmtUSD(a.dayHigh);
+    document.getElementById('statLow').textContent = fmtUSD(a.dayLow);
+    document.getElementById('statVol').textContent = fmtCompact(a.dayVol);
+    document.getElementById('statIV').textContent = `${Math.round(a.iv * 100)}%`;
+    document.getElementById('ticketSymBadge').textContent = a.symbol;
+    document.getElementById('jumpOptSym').textContent = a.symbol;
+    document.getElementById('tapeSymbol').textContent = a.symbol;
+  }
+
+  function renderOrderBookAndTape() {
+    if (state.view !== 'terminal') return;
+    const a = state.assets[state.selectedSymbol];
+    const mid = a.price;
+    const spread = Math.max(0.01, +(mid * 0.00025).toFixed(2));
+    document.getElementById('bookSpread').textContent = `Spread: ${fmtUSD(spread)}`;
+
+    let bidRows = '', askRows = '';
+    const maxSize = 680;
+    for (let i = 0; i < 6; i++) {
+      const bp = +(mid - spread / 2 - i * Math.max(0.01, spread * 0.85)).toFixed(2);
+      const bq = Math.round(60 + Math.abs(Math.sin((a.tickCount + i) * 1.7)) * 490 + i * 25);
+      const bw = Math.min(100, (bq / maxSize) * 100);
+      bidRows += `
+        <button data-bookprice="${bp}" class="book-level relative flex justify-between px-1.5 py-0.5 rounded overflow-hidden row-hover cursor-pointer w-full">
+          <span class="absolute right-0 top-0 bottom-0 depth-bid-bar" style="width:${bw}%"></span>
+          <span class="relative z-10 text-[var(--muted-foreground)]">${bq}</span>
+          <span class="relative z-10 font-semibold" style="color:var(--success)">${bp.toFixed(2)}</span>
+        </button>`;
+
+      const ap = +(mid + spread / 2 + i * Math.max(0.01, spread * 0.85)).toFixed(2);
+      const aq = Math.round(65 + Math.abs(Math.cos((a.tickCount + i) * 1.9)) * 480 + i * 22);
+      const aw = Math.min(100, (aq / maxSize) * 100);
+      askRows += `
+        <button data-bookprice="${ap}" class="book-level relative flex justify-between px-1.5 py-0.5 rounded overflow-hidden row-hover cursor-pointer w-full">
+          <span class="absolute left-0 top-0 bottom-0 depth-ask-bar" style="width:${aw}%"></span>
+          <span class="relative z-10 font-semibold" style="color:var(--error)">${ap.toFixed(2)}</span>
+          <span class="relative z-10 text-[var(--muted-foreground)]">${aq}</span>
+        </button>`;
+    }
+    document.getElementById('bidsList').innerHTML = bidRows;
+    document.getElementById('asksList').innerHTML = askRows;
+    document.querySelectorAll('.book-level').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.orderType = 'limit';
+        document.getElementById('orderPriceInput').value = btn.dataset.bookprice;
+        syncOrderTicketUI();
+      });
+    });
+
+    // Tape
+    document.getElementById('tapeList').innerHTML = a.tape.slice(0, 8).map(t => `
+      <div class="grid grid-cols-3 px-1 py-0.5 rounded row-hover">
+        <span class="font-semibold" style="color:${t.up ? 'var(--success)' : 'var(--error)'}">${t.price.toFixed(2)}</span>
+        <span class="text-center">${t.qty}</span>
+        <span class="text-left text-[var(--muted-foreground)]">${t.time}</span>
+      </div>
+    `).join('');
+  }
+
+  function populateOptionSelectors() {
+    const expSel = document.getElementById('optExpSelect');
+    expSel.innerHTML = EXPIRIES_DAYS.map(d => `<option value="${d}" ${d === state.optDays ? 'selected' : ''}>${d} Days</option>`).join('');
+
+    const { strikes } = getOptionStrikes(state.selectedSymbol);
+    if (!strikes.includes(state.optStrike)) {
+      state.optStrike = strikes[Math.floor(strikes.length / 2)];
+    }
+    const strSel = document.getElementById('optStrikeSelect');
+    strSel.innerHTML = strikes.map(k => `<option value="${k}" ${k === state.optStrike ? 'selected' : ''}>${fmtUSD(k)}</option>`).join('');
+  }
+
+  function syncOrderTicketUI() {
+    // Inst toggle
+    document.querySelectorAll('.inst-btn').forEach(b => {
+      const on = b.dataset.inst === state.inst;
+      b.className = `inst-btn py-1.5 rounded-md font-semibold ${on ? 'tab-active' : 'tab-idle'}`;
+    });
+    const isOpt = state.inst === 'option';
+    document.getElementById('optionControls').classList.toggle('hidden', !isOpt);
+    document.getElementById('optionControls').classList.toggle('flex', isOpt);
+    document.getElementById('sltpGroup').classList.toggle('hidden', isOpt);
+    document.getElementById('qtyLabel').textContent = isOpt ? 'כמות (חוזים × 100)' : 'כמות (מניות)';
+
+    // Side buttons
+    const buyBtn = document.getElementById('btnSideBuy');
+    const sellBtn = document.getElementById('btnSideSell');
+    buyBtn.className = `py-2 rounded-lg font-bold transition-all cursor-pointer ${state.side === 'buy' ? 'btn-buy' : 'chip-off'}`;
+    sellBtn.className = `py-2 rounded-lg font-bold transition-all cursor-pointer ${state.side === 'sell' ? 'btn-sell' : 'chip-off'}`;
+
+    // Order type buttons
+    document.querySelectorAll('.otype-btn').forEach(b => {
+      b.className = `otype-btn py-1 rounded font-medium cursor-pointer ${b.dataset.otype === state.orderType ? 'tab-active' : 'tab-idle'}`;
+    });
+    const showLimit = state.orderType !== 'market';
+    document.getElementById('limitPriceGroup').classList.toggle('hidden', !showLimit);
+    document.getElementById('limitPriceGroup').classList.toggle('flex', showLimit);
+    document.getElementById('limitPriceLabel').textContent = state.orderType === 'limit' ? 'מחיר לימיט ($)' : 'מחיר סטופ ($)';
+
+    // Option type buttons
+    document.querySelectorAll('.opttype-btn').forEach(b => {
+      b.className = `opttype-btn py-1 rounded-md font-bold cursor-pointer ${b.dataset.opttype === state.optType ? 'chip-on' : 'chip-off'}`;
+    });
+
+    updateOrderSummary();
+  }
+
+  function updateOrderSummary() {
+    const a = state.assets[state.selectedSymbol];
+    const isOpt = state.inst === 'option';
+    const qty = Math.max(0, Math.floor(Number(document.getElementById('orderQtyInput').value) || 0));
+    const mult = isOpt ? 100 : 1;
+
+    let refPrice = a.price;
+    if (isOpt) {
+      const q = getOptionQuote(state.selectedSymbol, state.optType, state.optDays, state.optStrike);
+      document.getElementById('optBid').textContent = fmtUSD(q.bid);
+      document.getElementById('optMid').textContent = fmtUSD(q.mid);
+      document.getElementById('optAsk').textContent = fmtUSD(q.ask);
+      document.getElementById('optDelta').textContent = q.delta.toFixed(2);
+      document.getElementById('optGamma').textContent = q.gamma.toFixed(3);
+      document.getElementById('optTheta').textContent = q.theta.toFixed(2);
+      document.getElementById('optIV').textContent = `${Math.round(q.iv * 100)}%`;
+      document.getElementById('optBE').textContent = fmtUSD(q.breakeven);
+      refPrice = state.side === 'buy' ? q.ask : q.bid;
+    }
+
+    const activePrice = state.orderType === 'market' ? refPrice : (Number(document.getElementById('orderPriceInput').value) || refPrice);
+    const { fee, slippagePerUnit } = calcFeeAndSlippage(state.inst, qty, activePrice, state.side);
+    const total = activePrice * qty * mult + (state.side === 'buy' ? fee : -fee);
+
+    const key = isOpt ? makeOptionKey(state.selectedSymbol, state.optType, state.optDays, state.optStrike) : state.selectedSymbol;
+    const held = state.positions.find(p => p.key === key);
+    document.getElementById('heldLabel').textContent = `בתיק: ${held ? held.qty : 0}`;
+    document.getElementById('sumEstPrice').textContent = fmtUSD(activePrice);
+    document.getElementById('sumFees').textContent = fmtUSD(fee + slippagePerUnit * qty * mult);
+    document.getElementById('sumTotal').textContent = fmtUSD(Math.abs(total));
+    document.getElementById('sumBuyingPower').textContent = fmtUSD(state.cash);
+
+    const submit = document.getElementById('btnSubmitOrder');
+    submit.className = `w-full py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer ${state.side === 'buy' ? 'btn-buy' : 'btn-sell'}`;
+    const targetTxt = isOpt
+      ? `${state.selectedSymbol} ${state.optStrike}${state.optType === 'call' ? 'C' : 'P'} (${state.optDays}D)`
+      : state.selectedSymbol;
+    submit.textContent = `${state.side === 'buy' ? 'קנייה' : 'מכירה'} · ${qty} × ${targetTxt}`;
+  }
+
+  function renderDock() {
+    document.getElementById('cntPositions').textContent = `(${state.positions.length})`;
+    document.getElementById('cntOrders').textContent = `(${state.orders.length})`;
+    document.getElementById('cntHistory').textContent = `(${state.trades.length})`;
+    document.getElementById('btnCloseAll').classList.toggle('hidden', !(state.dockTab === 'positions' && state.positions.length > 0));
+
+    const el = document.getElementById('dockContent');
+    if (state.dockTab === 'positions') {
+      if (!state.positions.length) {
+        el.innerHTML = `<div class="p-6 text-center text-xs text-[var(--muted-foreground)]">אין פוזיציות פתוחות כרגע. קנה מניה או אופציה מכרטיס הפקודה משמאל.</div>`;
+        return;
+      }
+      el.innerHTML = `
+        <table class="w-full text-xs min-w-[700px]">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="px-3 py-2 text-right">נכס</th>
+              <th class="px-2 py-2 text-center">סוג</th>
+              <th class="px-2 py-2 text-center">כמות</th>
+              <th class="px-2 py-2 text-center">מחיר ממוצע</th>
+              <th class="px-2 py-2 text-center">מחיר שוק</th>
+              <th class="px-2 py-2 text-center">שווי</th>
+              <th class="px-2 py-2 text-center">רווח/הפסד</th>
+              <th class="px-3 py-2 text-left">פעולה</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border)]">
+            ${state.positions.map(p => {
+              const mark = getPositionMarkPrice(p);
+              const mult = p.kind === 'option' ? 100 : 1;
+              const mv = mark * p.qty * mult;
+              const pnl = (mark - p.avgPrice) * p.qty * mult;
+              const roe = p.avgPrice > 0 ? ((mark - p.avgPrice) / p.avgPrice) * 100 * (p.qty > 0 ? 1 : -1) : 0;
+              const label = p.kind === 'option'
+                ? `${p.symbol} ${p.option.strike}${p.option.type === 'call' ? 'C' : 'P'} · ${p.option.days}D`
+                : p.symbol;
+              return `
+                <tr class="row-hover">
+                  <td class="px-3 py-2 font-mono font-bold ltr text-right">
+                    <button data-jumpsym="${p.symbol}" class="jump-sym hover:underline cursor-pointer">${label}</button>
+                  </td>
+                  <td class="px-2 py-2 text-center">
+                    <span class="px-1.5 py-0.5 rounded ${p.qty > 0 ? 'pill-up' : 'pill-down'} font-semibold">${p.qty > 0 ? 'LONG' : 'SHORT'}</span>
+                  </td>
+                  <td class="px-2 py-2 text-center font-mono tabular ltr">${Math.abs(p.qty)}</td>
+                  <td class="px-2 py-2 text-center font-mono tabular ltr">${fmtUSD(p.avgPrice)}</td>
+                  <td class="px-2 py-2 text-center font-mono tabular ltr font-semibold">${fmtUSD(mark)}</td>
+                  <td class="px-2 py-2 text-center font-mono tabular ltr">${fmtUSD(Math.abs(mv))}</td>
+                  <td class="px-2 py-2 text-center font-mono tabular ltr font-bold" style="color:${pnl >= 0 ? 'var(--success)' : 'var(--error)'}">${fmtSignedUSD(pnl)} (${fmtPct(roe)})</td>
+                  <td class="px-3 py-2 text-left">
+                    <button data-closekey="${p.key}" class="close-pos px-2 py-1 rounded-md chip-off hover:opacity-80 cursor-pointer font-medium">סגור</button>
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`;
+      el.querySelectorAll('.close-pos').forEach(b => b.addEventListener('click', () => window.DemoExchange.closePosition(b.dataset.closekey)));
+      el.querySelectorAll('.jump-sym').forEach(b => b.addEventListener('click', () => selectSymbol(b.dataset.jumpsym)));
+    } else if (state.dockTab === 'orders') {
+      if (!state.orders.length) {
+        el.innerHTML = `<div class="p-6 text-center text-xs text-[var(--muted-foreground)]">אין פקודות ממתינות (Limit / Stop).</div>`;
+        return;
+      }
+      el.innerHTML = `
+        <table class="w-full text-xs min-w-[640px]">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="px-3 py-2 text-right">נכס</th>
+              <th class="px-2 py-2 text-center">כיוון</th>
+              <th class="px-2 py-2 text-center">סוג</th>
+              <th class="px-2 py-2 text-center">כמות</th>
+              <th class="px-2 py-2 text-center">מחיר טריגר</th>
+              <th class="px-2 py-2 text-center">שעה</th>
+              <th class="px-3 py-2 text-left">ביטול</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border)]">
+            ${state.orders.map(o => `
+              <tr class="row-hover">
+                <td class="px-3 py-2 font-mono font-bold ltr text-right">${o.kind === 'option' ? `${o.symbol} ${o.option.strike}${o.option.type === 'call' ? 'C' : 'P'}` : o.symbol}</td>
+                <td class="px-2 py-2 text-center"><span class="px-1.5 py-0.5 rounded font-semibold ${o.side === 'buy' ? 'pill-up' : 'pill-down'}">${o.side.toUpperCase()}</span></td>
+                <td class="px-2 py-2 text-center font-mono">${o.orderType.toUpperCase()}</td>
+                <td class="px-2 py-2 text-center font-mono tabular ltr">${o.qty}</td>
+                <td class="px-2 py-2 text-center font-mono tabular ltr font-semibold">${fmtUSD(o.price)}</td>
+                <td class="px-2 py-2 text-center font-mono tabular ltr text-[var(--muted-foreground)]">${formatTime(o.createdAt)}</td>
+                <td class="px-3 py-2 text-left"><button data-cancelid="${o.id}" class="cancel-ord px-2 py-1 rounded-md pill-down cursor-pointer">בטל</button></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
+      el.querySelectorAll('.cancel-ord').forEach(b => b.addEventListener('click', () => window.DemoExchange.cancelOrder(b.dataset.cancelid)));
+    } else {
+      if (!state.trades.length) {
+        el.innerHTML = `<div class="p-6 text-center text-xs text-[var(--muted-foreground)]">עדיין לא בוצעו עסקאות.</div>`;
+        return;
+      }
+      el.innerHTML = `
+        <table class="w-full text-xs min-w-[700px]">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="px-3 py-2 text-right">שעה</th>
+              <th class="px-2 py-2 text-right">נכס</th>
+              <th class="px-2 py-2 text-center">פעולה</th>
+              <th class="px-2 py-2 text-center">כמות</th>
+              <th class="px-2 py-2 text-center">מחיר ביצוע</th>
+              <th class="px-2 py-2 text-center">עמלה</th>
+              <th class="px-2 py-2 text-center">רווח ממומש</th>
+              <th class="px-3 py-2 text-left">סיבה</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border)]">
+            ${state.trades.slice(0, 40).map(t => `
+              <tr class="row-hover">
+                <td class="px-3 py-2 font-mono tabular ltr text-[var(--muted-foreground)]">${formatTime(t.time)}</td>
+                <td class="px-2 py-2 font-mono font-bold ltr text-right">${t.kind === 'option' ? `${t.symbol} ${t.option.strike}${t.option.type === 'call' ? 'C' : 'P'}` : t.symbol}</td>
+                <td class="px-2 py-2 text-center"><span class="px-1.5 py-0.5 rounded font-semibold ${t.side === 'buy' ? 'pill-up' : 'pill-down'}">${t.side.toUpperCase()}</span></td>
+                <td class="px-2 py-2 text-center font-mono tabular ltr">${t.qty}</td>
+                <td class="px-2 py-2 text-center font-mono tabular ltr font-semibold">${fmtUSD(t.price)}</td>
+                <td class="px-2 py-2 text-center font-mono tabular ltr text-[var(--muted-foreground)]">${fmtUSD(t.fee)}</td>
+                <td class="px-2 py-2 text-center font-mono tabular ltr font-bold" style="color:${t.realizedPnl === null ? 'var(--muted-foreground)' : t.realizedPnl >= 0 ? 'var(--success)' : 'var(--error)'}">${t.realizedPnl === null ? '-' : fmtSignedUSD(t.realizedPnl)}</td>
+                <td class="px-3 py-2 text-left font-mono text-[var(--muted-foreground)]">${t.reason}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
+    }
+  }
+
+  function renderOptionsChain() {
+    if (state.view !== 'options') return;
+    const sym = state.chainSymbol;
+    const asset = state.assets[sym];
+    const sel = document.getElementById('chainSymSelect');
+    if (sel.options.length === 0) {
+      sel.innerHTML = UNIVERSE_DEF.map(d => `<option value="${d.symbol}">${d.symbol} — ${d.name}</option>`).join('');
+    }
+    sel.value = sym;
+    document.getElementById('chainSpotPrice').textContent = fmtUSD(asset.price);
+    document.getElementById('chainIVBadge').textContent = `IV ${Math.round(asset.iv * 100)}%`;
+
+    document.getElementById('chainExpPills').innerHTML = EXPIRIES_DAYS.map(d => `
+      <button data-exp="${d}" class="exp-pill px-2.5 py-1 rounded-md font-mono cursor-pointer ${d === state.chainDays ? 'chip-on' : 'chip-off'}">${d}D</button>
+    `).join('');
+    document.querySelectorAll('.exp-pill').forEach(b => b.addEventListener('click', () => {
+      state.chainDays = Number(b.dataset.exp);
+      state.payoffSelection.days = state.chainDays;
+      renderOptionsChain();
+    }));
+
+    const { atm, strikes } = getOptionStrikes(sym);
+    const rows = strikes.map(k => {
+      const c = getOptionQuote(sym, 'call', state.chainDays, k);
+      const p = getOptionQuote(sym, 'put', state.chainDays, k);
+      const isAtm = k === atm;
+      const callItm = k < asset.price;
+      const putItm = k > asset.price;
+      return `
+        <tr class="${isAtm ? 'atm-row' : ''}">
+          <td class="px-2 py-1.5 text-center ${callItm ? 'itm-tint' : ''} text-[var(--muted-foreground)]">${(c.iv * 100).toFixed(0)}%</td>
+          <td class="px-2 py-1.5 text-center ${callItm ? 'itm-tint' : ''}">${c.delta.toFixed(2)}</td>
+          <td class="px-2 py-1.5 text-center ${callItm ? 'itm-tint' : ''} text-[var(--muted-foreground)]">${c.theta.toFixed(2)}</td>
+          <td class="px-2 py-1.5 text-center ${callItm ? 'itm-tint' : ''}">
+            <button data-ct="call" data-cs="sell" data-ck="${k}" class="opt-cell px-1.5 py-0.5 rounded row-hover cursor-pointer" style="color:var(--error)">${c.bid.toFixed(2)}</button>
+          </td>
+          <td class="px-2 py-1.5 text-center ${callItm ? 'itm-tint' : ''}">
+            <button data-ct="call" data-cs="buy" data-ck="${k}" class="opt-cell px-1.5 py-0.5 rounded row-hover cursor-pointer font-semibold" style="color:var(--success)">${c.ask.toFixed(2)}</button>
+          </td>
+          <td class="px-3 py-1.5 text-center font-bold bg-[var(--content)] border-x border-[var(--border)]">
+            <button data-ct="call" data-cs="buy" data-ck="${k}" class="opt-cell cursor-pointer hover:underline">${k.toFixed(k % 1 === 0 ? 0 : 1)}</button>
+          </td>
+          <td class="px-2 py-1.5 text-center ${putItm ? 'itm-tint' : ''}">
+            <button data-ct="put" data-cs="sell" data-ck="${k}" class="opt-cell px-1.5 py-0.5 rounded row-hover cursor-pointer" style="color:var(--error)">${p.bid.toFixed(2)}</button>
+          </td>
+          <td class="px-2 py-1.5 text-center ${putItm ? 'itm-tint' : ''}">
+            <button data-ct="put" data-cs="buy" data-ck="${k}" class="opt-cell px-1.5 py-0.5 rounded row-hover cursor-pointer font-semibold" style="color:var(--success)">${p.ask.toFixed(2)}</button>
+          </td>
+          <td class="px-2 py-1.5 text-center ${putItm ? 'itm-tint' : ''}">${p.delta.toFixed(2)}</td>
+          <td class="px-2 py-1.5 text-center ${putItm ? 'itm-tint' : ''} text-[var(--muted-foreground)]">${p.theta.toFixed(2)}</td>
+          <td class="px-2 py-1.5 text-center ${putItm ? 'itm-tint' : ''} text-[var(--muted-foreground)]">${(p.iv * 100).toFixed(0)}%</td>
+        </tr>`;
+    }).join('');
+    document.getElementById('chainTableBody').innerHTML = rows;
+    document.querySelectorAll('.opt-cell').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.payoffSelection = {
+          symbol: sym,
+          type: btn.dataset.ct,
+          days: state.chainDays,
+          strike: Number(btn.dataset.ck),
+          side: btn.dataset.cs
+        };
+        document.getElementById('payoffBuyBtn').className = `px-2 py-1 rounded-md font-semibold cursor-pointer ${state.payoffSelection.side === 'buy' ? 'chip-on' : 'chip-off'}`;
+        document.getElementById('payoffSellBtn').className = `px-2 py-1 rounded-md font-semibold cursor-pointer ${state.payoffSelection.side === 'sell' ? 'chip-on' : 'chip-off'}`;
+        drawPayoffChart();
+      });
+    });
+    drawPayoffChart();
+  }
+
+  function renderPortfolioView() {
+    if (state.view !== 'portfolio') return;
+    const m = getPortfolioMetrics();
+    document.getElementById('pfEquity').textContent = fmtUSD(m.equity);
+    const rp = document.getElementById('pfReturnPct');
+    rp.textContent = `${fmtPct(m.returnPct)} מהתחלה (${fmtSignedUSD(m.totalPnl)})`;
+    rp.style.color = m.totalPnl >= 0 ? 'var(--success)' : 'var(--error)';
+    const rz = document.getElementById('pfRealized');
+    rz.textContent = fmtSignedUSD(state.realizedPnl);
+    rz.style.color = state.realizedPnl >= 0 ? 'var(--success)' : 'var(--error)';
+    document.getElementById('pfFees').textContent = `עמלות מצטברות: ${fmtUSD(state.totalFees)}`;
+    document.getElementById('pfWinRate').textContent = m.winRate === null ? '-' : `${m.winRate.toFixed(1)}%`;
+    document.getElementById('pfTradesCount').textContent = `${m.closedCount} עסקאות סגורות`;
+    document.getElementById('pfMaxDD').textContent = `-${state.maxDrawdown.toFixed(2)}%`;
+    document.getElementById('pfExposure').textContent = `חשיפה לשוק: ${m.exposure.toFixed(1)}%`;
+
+    const total = Math.max(1, m.equity);
+    const items = [
+      { label: 'מזומן פנוי', val: m.cash, color: 'var(--chart-3)' },
+      { label: 'מניות ו-ETF', val: Math.max(0, m.stockValue), color: 'var(--chart-1)' },
+      { label: 'אופציות', val: Math.max(0, m.optionValue), color: 'var(--chart-2)' }
+    ];
+    document.getElementById('allocBars').innerHTML = items.map(it => {
+      const pct = clamp((it.val / total) * 100, 0, 100);
+      return `
+        <div class="flex flex-col gap-1">
+          <div class="flex justify-between">
+            <span>${it.label}</span>
+            <span class="font-mono tabular ltr font-semibold">${fmtUSD(it.val, 0)} (${pct.toFixed(1)}%)</span>
+          </div>
+          <div class="h-2.5 w-full rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+            <div class="h-full rounded-full" style="width:${pct}%; background-color:${it.color}"></div>
+          </div>
+        </div>`;
+    }).join('');
+
+    const tbl = document.getElementById('pfPositionsTable');
+    if (!state.positions.length) {
+      tbl.innerHTML = `<div class="p-6 text-center text-xs text-[var(--muted-foreground)]">התיק כולו במזומן כרגע ($100,000 פנויים).</div>`;
+    } else {
+      tbl.innerHTML = `<table class="w-full text-xs min-w-[600px]"><thead><tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]"><th class="px-3 py-2 text-right">נכס</th><th class="px-2 py-2 text-center">כמות</th><th class="px-2 py-2 text-center">כניסה</th><th class="px-2 py-2 text-center">נוכחי</th><th class="px-3 py-2 text-left">P&amp;L</th></tr></thead><tbody class="divide-y divide-[var(--border)]">${
+        state.positions.map(p => {
+          const mark = getPositionMarkPrice(p);
+          const mult = p.kind === 'option' ? 100 : 1;
+          const pnl = (mark - p.avgPrice) * p.qty * mult;
+          return `<tr class="row-hover"><td class="px-3 py-2 font-mono font-bold ltr text-right">${p.kind === 'option' ? `${p.symbol} ${p.option.strike}${p.option.type === 'call' ? 'C' : 'P'} (${p.option.days}D)` : p.symbol}</td><td class="px-2 py-2 text-center font-mono tabular ltr">${p.qty}</td><td class="px-2 py-2 text-center font-mono tabular ltr">${fmtUSD(p.avgPrice)}</td><td class="px-2 py-2 text-center font-mono tabular ltr">${fmtUSD(mark)}</td><td class="px-3 py-2 text-left font-mono font-bold tabular ltr" style="color:${pnl >= 0 ? 'var(--success)' : 'var(--error)'}">${fmtSignedUSD(pnl)}</td></tr>`;
+        }).join('')
+      }</tbody></table>`;
+    }
+    drawEquityChart();
+  }
+
+  function renderApiView() {
+    if (state.view !== 'api') return;
+    document.getElementById('apiDocsPre').textContent = `// הבוט העתידי שלך ידבר עם window.DemoExchange:
+DemoExchange.getEnv()                 // 'live' | 'sandbox'
+DemoExchange.setEnv('sandbox')        // מעבר לסביבת נסיונות
+DemoExchange.cloneLiveToSandbox()     // שכפול בטוח לבדיקות
+DemoExchange.runSanityCheck()         // בדיקת מאזן + Put-Call Parity
+
+DemoExchange.getSymbols()
+DemoExchange.getQuote('NVDA')
+DemoExchange.getCandles('NVDA', '5m', 100)
+DemoExchange.getOptionsChain('NVDA', 30)
+
+DemoExchange.placeOrder({
+  env: 'sandbox',       // מומלץ להריץ ניסויים ב-sandbox!
+  kind: 'stock',        // או 'option'
+  symbol: 'NVDA',
+  side: 'buy',          // 'buy' | 'sell'
+  orderType: 'market',  // 'market' | 'limit' | 'stop'
+  qty: 5
+})
+
+DemoExchange.getPortfolio('sandbox')
+DemoExchange.subscribe((event) => console.log(event))`;
+
+    const snap = window.DemoExchange.getPortfolio();
+    snap.positions = snap.positions.slice(0, 8);
+    snap.openOrders = snap.openOrders.slice(0, 8);
+    document.getElementById('apiSnapshotPre').textContent = JSON.stringify({
+      env: state.env,
+      equity: +snap.equity.toFixed(2),
+      cash: +snap.cash.toFixed(2),
+      unrealizedPnl: +snap.unrealizedPnl.toFixed(2),
+      positionsCount: state.positions.length,
+      openOrdersCount: state.orders.length,
+      selectedQuote: window.DemoExchange.getQuote(state.selectedSymbol),
+      positions: snap.positions
+    }, null, 2);
+
+    document.getElementById('eventCount').textContent = `${state.events.length} אירועים (${state.env.toUpperCase()})`;
+    document.getElementById('apiEventLog').innerHTML = state.events.length
+      ? state.events.map(e => `<div class="p-1.5 rounded bg-[var(--background)] border border-[var(--border)] flex gap-2"><span class="text-[var(--muted-foreground)]">${e.time}</span><span class="px-1 rounded ${e.env === 'sandbox' ? 'pill-warn' : 'pill-primary'}">${(e.env || 'live').toUpperCase()}</span><span class="font-bold" style="color:var(--primary)">${e.type}</span><span class="truncate text-[var(--muted-foreground)]">${JSON.stringify(e.data)}</span></div>`).join('')
+      : `<div class="text-xs text-[var(--muted-foreground)] py-3 text-center">עדיין לא נרשמו אירועים בסביבת ${state.env.toUpperCase()}.</div>`;
+  }
+
+  function renderLiveTick() {
+    renderHeader();
+    if (state.view === 'terminal') {
+      renderWatchlist();
+      renderSymbolHeader();
+      renderOrderBookAndTape();
+      updateOrderSummary();
+      renderDock();
+      drawMainChart();
+    } else if (state.view === 'options') {
+      renderOptionsChain();
+    } else if (state.view === 'portfolio') {
+      renderPortfolioView();
+    } else if (state.view === 'api') {
+      renderApiView();
+    }
+  }
+
+  function renderAll() {
+    populateOptionSelectors();
+    syncOrderTicketUI();
+    renderLiveTick();
+  }
+
+  // Toast helper
+  function showToast(msg, tone = 'primary') {
+    const c = document.getElementById('toastContainer');
+    const div = document.createElement('div');
+    const cls = tone === 'success' ? 'pill-up' : tone === 'error' ? 'pill-down' : 'pill-primary';
+    div.className = `toast-in pointer-events-auto surf-card rounded-xl px-3 py-2 shadow-lg text-xs font-semibold flex items-center gap-2 ${cls}`;
+    div.textContent = msg;
+    c.appendChild(div);
+    setTimeout(() => {
+      div.style.opacity = '0';
+      div.style.transition = 'opacity 0.25s ease';
+      setTimeout(() => div.remove(), 260);
+    }, 3200);
+  }
+
+  function selectSymbol(sym) {
+    if (!state.assets[sym]) return;
+    state.selectedSymbol = sym;
+    state.chainSymbol = sym;
+    chartView.offset = 0;
+    document.getElementById('orderPriceInput').value = state.assets[sym].price.toFixed(2);
+    document.getElementById('orderError').classList.add('hidden');
+    populateOptionSelectors();
+    renderAll();
+  }
+
+  function switchView(view) {
+    state.view = view;
+    ['terminal', 'options', 'portfolio', 'api'].forEach(v => {
+      const el = document.getElementById(`view-${v}`);
+      el.classList.toggle('hidden', v !== view);
+      if (v === view) el.classList.add('flex');
+    });
+    document.querySelectorAll('.view-tab').forEach(b => {
+      b.className = `view-tab px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${b.dataset.view === view ? 'tab-active' : 'tab-idle'}`;
+    });
+    renderAll();
+  }
+
+  // =========================================================
+  // 9. EVENT WIRING
+  // =========================================================
+  let simTimer = null;
+  function restartSimTimer() {
+    if (simTimer) clearInterval(simTimer);
+    if (!state.running) return;
+    const intervalMs = state.speed === 1 ? 1400 : state.speed === 3 ? 520 : 180;
+    simTimer = setInterval(() => stepMarket(false), intervalMs);
+  }
+
+  function bindEvents() {
+    // View tabs
+    document.querySelectorAll('.view-tab').forEach(b => {
+      b.addEventListener('click', () => switchView(b.dataset.view));
+    });
+
+    // Play/Pause + Speed + Step + Regime + Reset
+    document.getElementById('btnPlayPause').addEventListener('click', () => {
+      state.running = !state.running;
+      restartSimTimer();
+      renderHeader();
+    });
+    document.querySelectorAll('.speed-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        state.speed = Number(b.dataset.speed);
+        document.querySelectorAll('.speed-btn').forEach(x => {
+          x.className = `speed-btn px-2 py-1 rounded-md font-mono tabular cursor-pointer ${Number(x.dataset.speed) === state.speed ? 'chip-on' : 'chip-off'}`;
+        });
+        restartSimTimer();
+      });
+    });
+    document.getElementById('btnStep').addEventListener('click', () => stepMarket(true));
+    document.getElementById('regimeSelect').addEventListener('change', (e) => {
+      state.regime = e.target.value;
+      showToast(`מצב שוק שונה ל: ${e.target.options[e.target.selectedIndex].text}`, 'primary');
+    });
+
+    // Inline 2-click Reset confirmation
+    let resetArmed = false, resetTimer = null;
+    const btnReset = document.getElementById('btnReset');
+    btnReset.addEventListener('click', () => {
+      if (!resetArmed) {
+        resetArmed = true;
+        btnReset.textContent = 'בטוח? לחץ שוב';
+        btnReset.classList.add('pill-down');
+        resetTimer = setTimeout(() => {
+          resetArmed = false;
+          btnReset.textContent = 'איפוס';
+          btnReset.classList.remove('pill-down');
+        }, 3500);
+        return;
+      }
+      clearTimeout(resetTimer);
+      resetArmed = false;
+      btnReset.textContent = 'איפוס';
+      btnReset.classList.remove('pill-down');
+      state.cash = INITIAL_CASH;
+      state.realizedPnl = 0;
+      state.totalFees = 0;
+      state.positions = [];
+      state.orders = [];
+      state.trades = [];
+      state.equityCurve = [{ t: state.simTime, eq: INITIAL_CASH }];
+      state.peakEquity = INITIAL_CASH;
+      state.maxDrawdown = 0;
+      state.events = [];
+      saveAccount();
+      showToast(`סביבת ${state.env === 'sandbox' ? 'נסיונות (Sandbox)' : 'מקורי (Live)'} אופסה ל-$100,000.00 בלבד`, 'primary');
+      renderAll();
+    });
+
+    // Watchlist search & filter
+    document.getElementById('watchSearch').addEventListener('input', (e) => {
+      state.watchQuery = e.target.value;
+      renderWatchlist();
+    });
+    document.querySelectorAll('.watch-filter').forEach(b => {
+      b.addEventListener('click', () => {
+        state.watchFilter = b.dataset.filter;
+        document.querySelectorAll('.watch-filter').forEach(x => {
+          x.className = `watch-filter px-2 py-0.5 rounded-md cursor-pointer ${x.dataset.filter === state.watchFilter ? 'chip-on' : 'chip-off'}`;
+        });
+        renderWatchlist();
+      });
+    });
+
+    // Chart timeframe / type / indicators
+    document.querySelectorAll('.tf-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        state.tf = b.dataset.tf;
+        chartView.offset = 0;
+        document.querySelectorAll('.tf-btn').forEach(x => {
+          x.className = `tf-btn px-2 py-0.5 rounded font-mono cursor-pointer ${x.dataset.tf === state.tf ? 'chip-on' : 'chip-off'}`;
+        });
+        drawMainChart();
+      });
+    });
+    document.querySelectorAll('.ctype-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        state.chartType = b.dataset.ctype;
+        document.querySelectorAll('.ctype-btn').forEach(x => {
+          x.className = `ctype-btn px-2 py-0.5 rounded cursor-pointer ${x.dataset.ctype === state.chartType ? 'chip-on' : 'chip-off'}`;
+        });
+        drawMainChart();
+      });
+    });
+    document.querySelectorAll('.ind-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        const k = b.dataset.ind;
+        state.indicators[k] = !state.indicators[k];
+        b.className = `ind-btn px-2 py-0.5 rounded-md font-mono cursor-pointer ${state.indicators[k] ? 'chip-on' : 'chip-off'}`;
+        drawMainChart();
+      });
+    });
+    document.getElementById('btnResetZoom').addEventListener('click', () => {
+      chartView.count = 68;
+      chartView.offset = 0;
+      drawMainChart();
+    });
+
+    // Chart Mouse / Wheel interactions
+    const chartCanvas = document.getElementById('mainChartCanvas');
+    chartCanvas.addEventListener('mousemove', (e) => {
+      const r = chartCanvas.getBoundingClientRect();
+      chartView.hoverX = e.clientX - r.left;
+      chartView.hoverY = e.clientY - r.top;
+      if (chartView.dragging) {
+        const dx = e.clientX - chartView.dragStartX;
+        const candlesPerPx = chartView.count / Math.max(100, r.width - 78);
+        chartView.offset = Math.round(chartView.dragStartOffset + dx * candlesPerPx);
+      }
+      drawMainChart();
+    });
+    chartCanvas.addEventListener('mouseleave', () => {
+      chartView.hoverX = null;
+      chartView.hoverY = null;
+      chartView.dragging = false;
+      drawMainChart();
+    });
+    chartCanvas.addEventListener('mousedown', (e) => {
+      chartView.dragging = true;
+      chartView.dragStartX = e.clientX;
+      chartView.dragStartOffset = chartView.offset;
+    });
+    window.addEventListener('mouseup', () => { chartView.dragging = false; });
+    chartCanvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 8 : -8;
+      chartView.count = clamp(chartView.count + delta, 20, 140);
+      drawMainChart();
+    }, { passive: false });
+
+    // Order ticket controls
+    document.querySelectorAll('.inst-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        state.inst = b.dataset.inst;
+        if (state.inst === 'option') populateOptionSelectors();
+        syncOrderTicketUI();
+      });
+    });
+    document.getElementById('btnSideBuy').addEventListener('click', () => { state.side = 'buy'; syncOrderTicketUI(); });
+    document.getElementById('btnSideSell').addEventListener('click', () => { state.side = 'sell'; syncOrderTicketUI(); });
+    document.querySelectorAll('.opttype-btn').forEach(b => {
+      b.addEventListener('click', () => { state.optType = b.dataset.opttype; syncOrderTicketUI(); });
+    });
+    document.getElementById('optExpSelect').addEventListener('change', (e) => { state.optDays = Number(e.target.value); updateOrderSummary(); });
+    document.getElementById('optStrikeSelect').addEventListener('change', (e) => { state.optStrike = Number(e.target.value); updateOrderSummary(); });
+    document.querySelectorAll('.otype-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        state.orderType = b.dataset.otype;
+        if (state.orderType !== 'market' && !document.getElementById('orderPriceInput').value) {
+          document.getElementById('orderPriceInput').value = state.assets[state.selectedSymbol].price.toFixed(2);
+        }
+        syncOrderTicketUI();
+      });
+    });
+    document.getElementById('btnUseMarket').addEventListener('click', () => {
+      const a = state.assets[state.selectedSymbol];
+      document.getElementById('orderPriceInput').value = state.inst === 'option'
+        ? getOptionQuote(state.selectedSymbol, state.optType, state.optDays, state.optStrike).mid.toFixed(2)
+        : a.price.toFixed(2);
+      updateOrderSummary();
+    });
+    document.getElementById('orderPriceInput').addEventListener('input', updateOrderSummary);
+    document.getElementById('orderQtyInput').addEventListener('input', updateOrderSummary);
+    document.querySelectorAll('.qty-chip').forEach(b => {
+      b.addEventListener('click', () => {
+        const act = b.dataset.qact;
+        const inp = document.getElementById('orderQtyInput');
+        const cur = Math.max(0, Math.floor(Number(inp.value) || 0));
+        if (act.startsWith('+')) {
+          inp.value = cur + Number(act.slice(1));
+        } else {
+          const pct = act === 'MAX' ? 0.98 : Number(act.replace('%', '')) / 100;
+          const mult = state.inst === 'option' ? 100 : 1;
+          const px = state.inst === 'option'
+            ? getOptionQuote(state.selectedSymbol, state.optType, state.optDays, state.optStrike).ask
+            : state.assets[state.selectedSymbol].price;
+          inp.value = Math.max(1, Math.floor((state.cash * pct) / (px * mult)));
+        }
+        updateOrderSummary();
+      });
+    });
+    document.getElementById('chkSltp').addEventListener('change', (e) => {
+      document.getElementById('sltpInputs').classList.toggle('hidden', !e.target.checked);
+    });
+    document.getElementById('chkSlippage').addEventListener('change', (e) => {
+      state.useSlippage = e.target.checked;
+      updateOrderSummary();
+    });
+
+    // Confirmation toggle (saved per environment!)
+    document.getElementById('chkConfirmTrade').addEventListener('change', (e) => {
+      if (state.env === 'sandbox') state.confirmSandbox = e.target.checked;
+      else state.confirmLive = e.target.checked;
+      state.pendingConfirmReq = null;
+      document.getElementById('orderConfirmBox').classList.add('hidden');
+    });
+
+    function executeOrderRequest(req) {
+      const errEl = document.getElementById('orderError');
+      errEl.classList.add('hidden');
+      const res = window.DemoExchange.placeOrder(req);
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.classList.remove('hidden');
+      }
+      state.pendingConfirmReq = null;
+      document.getElementById('orderConfirmBox').classList.add('hidden');
+    }
+
+    // Submit order (with optional 2-step safety confirmation in Live mode)
+    document.getElementById('btnSubmitOrder').addEventListener('click', () => {
+      const errEl = document.getElementById('orderError');
+      errEl.classList.add('hidden');
+      const qty = Math.floor(Number(document.getElementById('orderQtyInput').value) || 0);
+      const useSLTP = state.inst === 'stock' && document.getElementById('chkSltp').checked;
+      const req = {
+        kind: state.inst,
+        symbol: state.selectedSymbol,
+        side: state.side,
+        orderType: state.orderType,
+        qty,
+        price: state.orderType === 'market' ? undefined : Number(document.getElementById('orderPriceInput').value),
+        sl: useSLTP ? (Number(document.getElementById('slInput').value) || null) : null,
+        tp: useSLTP ? (Number(document.getElementById('tpInput').value) || null) : null,
+        option: state.inst === 'option' ? { type: state.optType, days: state.optDays, strike: state.optStrike } : undefined
+      };
+      const needsConfirm = document.getElementById('chkConfirmTrade').checked;
+      if (needsConfirm) {
+        state.pendingConfirmReq = req;
+        const envLabel = state.env === 'sandbox' ? 'SANDBOX' : 'LIVE (מקורי)';
+        const targetTxt = req.kind === 'option'
+          ? `${req.symbol} ${req.option.strike}${req.option.type === 'call' ? 'C' : 'P'} (${req.option.days}D)`
+          : req.symbol;
+        document.getElementById('orderConfirmText').textContent = `[${envLabel}] ${req.side.toUpperCase()} ${req.qty} x ${targetTxt} (${req.orderType.toUpperCase()}${req.price ? ' @ ' + fmtUSD(req.price) : ''})`;
+        const box = document.getElementById('orderConfirmBox');
+        box.classList.remove('hidden');
+        box.classList.add('flex');
+        return;
+      }
+      executeOrderRequest(req);
+    });
+    document.getElementById('btnConfirmExecute').addEventListener('click', () => {
+      if (state.pendingConfirmReq) executeOrderRequest(state.pendingConfirmReq);
+    });
+    document.getElementById('btnConfirmCancel').addEventListener('click', () => {
+      state.pendingConfirmReq = null;
+      document.getElementById('orderConfirmBox').classList.add('hidden');
+    });
+
+    // Environment switcher & Sandbox controls
+    document.querySelectorAll('.env-btn').forEach(b => {
+      b.addEventListener('click', () => switchEnv(b.dataset.env));
+    });
+    document.getElementById('btnBackToLive').addEventListener('click', () => switchEnv('live'));
+    document.getElementById('btnCloneLiveToSandbox').addEventListener('click', cloneLiveToSandbox);
+    document.getElementById('btnSandboxTopUp').addEventListener('click', () => {
+      state.accounts.sandbox.cash += 50000;
+      saveAccount('sandbox');
+      showToast('נוספו $50,000 לסביבת הנסיונות בלבד!', 'primary');
+      renderAll();
+    });
+
+    document.getElementById('btnJumpOptions').addEventListener('click', () => {
+      state.chainSymbol = state.selectedSymbol;
+      switchView('options');
+    });
+
+    // Dock tabs
+    document.querySelectorAll('.dock-tab').forEach(b => {
+      b.addEventListener('click', () => {
+        state.dockTab = b.dataset.dock;
+        document.querySelectorAll('.dock-tab').forEach(x => {
+          x.className = `dock-tab px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer ${x.dataset.dock === state.dockTab ? 'tab-active' : 'tab-idle'}`;
+        });
+        renderDock();
+      });
+    });
+    document.getElementById('btnCloseAll').addEventListener('click', () => {
+      [...state.positions].forEach(p => window.DemoExchange.closePosition(p.key));
+    });
+
+    // Options Chain view controls
+    document.getElementById('chainSymSelect').addEventListener('change', (e) => {
+      state.chainSymbol = e.target.value;
+      const { atm } = getOptionStrikes(state.chainSymbol);
+      state.payoffSelection = { symbol: state.chainSymbol, type: 'call', days: state.chainDays, strike: atm, side: 'buy' };
+      renderOptionsChain();
+    });
+    document.getElementById('payoffBuyBtn').addEventListener('click', () => {
+      state.payoffSelection.side = 'buy';
+      document.getElementById('payoffBuyBtn').className = 'px-2 py-1 rounded-md font-semibold chip-on cursor-pointer';
+      document.getElementById('payoffSellBtn').className = 'px-2 py-1 rounded-md font-semibold chip-off cursor-pointer';
+      drawPayoffChart();
+    });
+    document.getElementById('payoffSellBtn').addEventListener('click', () => {
+      state.payoffSelection.side = 'sell';
+      document.getElementById('payoffSellBtn').className = 'px-2 py-1 rounded-md font-semibold chip-on cursor-pointer';
+      document.getElementById('payoffBuyBtn').className = 'px-2 py-1 rounded-md font-semibold chip-off cursor-pointer';
+      drawPayoffChart();
+    });
+    document.getElementById('btnSendPayoffToTicket').addEventListener('click', () => {
+      const sel = state.payoffSelection;
+      state.selectedSymbol = sel.symbol;
+      state.inst = 'option';
+      state.side = sel.side;
+      state.optType = sel.type;
+      state.optDays = sel.days;
+      state.optStrike = sel.strike;
+      state.orderType = 'market';
+      switchView('terminal');
+      showToast('החוזה הועבר לכרטיס הפקודה!', 'primary');
+    });
+
+    // API view sample action & Sanity Check
+    document.getElementById('btnApiSampleBuy').addEventListener('click', () => {
+      window.DemoExchange.placeOrder({ kind: 'stock', symbol: state.selectedSymbol, side: 'buy', orderType: 'market', qty: 1 });
+    });
+    document.getElementById('btnRefreshApi').addEventListener('click', renderApiView);
+    document.getElementById('btnRunSanity').addEventListener('click', () => {
+      const r = runSanityCheck();
+      const box = document.getElementById('sanityResultBox');
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div class="p-2.5 rounded-lg ${r.equityCheck.ok ? 'pill-up' : 'pill-down'}">
+          <div class="font-bold">${r.equityCheck.ok ? '✓' : '✗'} מאזן תיק (Equity)</div>
+          <div class="font-mono ltr mt-0.5">Diff: $${r.equityCheck.diff} (${fmtUSD(r.equityCheck.equity)})</div>
+        </div>
+        <div class="p-2.5 rounded-lg ${r.parityCheck.ok ? 'pill-up' : 'pill-down'}">
+          <div class="font-bold">${r.parityCheck.ok ? '✓' : '✗'} Put-Call Parity (${r.parityCheck.symbol})</div>
+          <div class="font-mono ltr mt-0.5">Strike ${r.parityCheck.strike} · Δ: $${r.parityCheck.diff}</div>
+        </div>
+        <div class="p-2.5 rounded-lg ${r.isolationCheck.ok ? 'pill-up' : 'pill-down'}">
+          <div class="font-bold">${r.isolationCheck.ok ? '✓' : '✗'} בידוד מקורי / נסיונות</div>
+          <div class="font-mono ltr mt-0.5">${r.isolationCheck.liveKey} ≠ ${r.isolationCheck.sandboxKey}</div>
+        </div>`;
+      showToast(r.ok ? 'כל הבדיקות המתמטיות עברו בהצלחה!' : 'נמצאה סטייה באחת הבדיקות', r.ok ? 'success' : 'error');
+    });
+
+    // Resize & Live Theme Sync
+    window.addEventListener('resize', () => {
+      drawMainChart();
+      drawPayoffChart();
+      drawEquityChart();
+    });
+    window.addEventListener('themechange', () => {
+      drawMainChart();
+      drawPayoffChart();
+      drawEquityChart();
+    });
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => drawMainChart());
+      ro.observe(document.getElementById('chartContainer'));
+    }
+  }
+
+  // Boot (load Live and Sandbox completely separately)
+  initAssets();
+  loadAccount('live');
+  loadAccount('sandbox');
+  if (state.accounts.live.equityCurve.length === 0) {
+    state.accounts.live.equityCurve.push({ t: state.simTime, eq: INITIAL_CASH });
+  }
+  if (state.accounts.sandbox.equityCurve.length === 0) {
+    state.accounts.sandbox.equityCurve.push({ t: state.simTime, eq: INITIAL_CASH });
+  }
+  document.getElementById('orderPriceInput').value = state.assets[state.selectedSymbol].price.toFixed(2);
+  bindEvents();
+  renderAll();
+  restartSimTimer();
+})();
+</script>
+</body>
+</html>
